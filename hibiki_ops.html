@@ -1056,7 +1056,7 @@ function staleScreenMsg() {
 
 async function pushOpsToCloud() {
   if (!opsToken()) { alert('合言葉が設定されていません。ミツメルで合言葉を設定してから押してください。'); return; }
-  if (opsSyncRunning) return;
+  if (opsSyncRunning) { setOpsStatus('いま送る・読むの最中です。終わってからもう一度押してください。'); return; }  // 無反応にしない（board#573 QA条件・2026-11-27）
   opsSyncRunning = true;
   try {
     setOpsStatus('クラウドの件数を確かめています…');
