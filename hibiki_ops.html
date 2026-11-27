@@ -272,6 +272,7 @@ let standardFormPersonRefs = [];
 function giveConsent() {
   localStorage.setItem(CONSENT_KEY_OPS, '1');
   document.getElementById('gate').classList.add('hidden');
+  autoSyncOnOpen();  // 2026-11-27：確認した直後に1回自動で読む（board#573 小直し②）
 }
 function checkConsent() {
   if (localStorage.getItem(CONSENT_KEY_OPS) === '1') {
@@ -1212,7 +1213,7 @@ async function pullOpsCore(confirmFn) {
 
 async function pullOpsFromCloud() {
   if (!opsToken()) { alert('合言葉が設定されていません。ミツメルで合言葉を設定してから押してください。'); return; }
-  if (opsSyncRunning) return;
+  if (opsSyncRunning) { setOpsStatus('いま読み込み中です。終わってからもう一度押してください。'); return; }  // 無反応にしない（board#573 小直し③）
   opsSyncRunning = true;
   try {
     setOpsStatus('クラウドから読み込んでいます…');
