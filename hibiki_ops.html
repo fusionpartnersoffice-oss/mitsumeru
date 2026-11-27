@@ -127,7 +127,7 @@ mark.std-hit{background:#ffe082;color:#1a1a1a;border-radius:2px;}
     <div class="gate-body">
       本ツールでは、施設単位の運用標準書を入力・管理します（品目・在庫管理は<a href="./hibiki_inventory.html" target="_blank" style="color:var(--accent);">hibiki_inventory.html</a>に移行しました）。<br><br>
       <strong>入力したデータについて：</strong><br>
-      ・この端末に保存されます。自動では外へ送りません。「クラウドへ保存」を押した時だけ、柴山さんのサーバー（合言葉付きのFusionの置き場・mitsumeru-sync）へ送り、柴山さんのほかの端末（スマホ・iPad）から同じ内容を見られます<br>
+      ・この端末に保存されます。この端末に合言葉がある時は、「登録する」・削除・5Sを進めた時に自動で、柴山さんのサーバー（合言葉付きのFusionの置き場・mitsumeru-sync）へ送ります。開いた時・画面に戻った時は自動でそこから読み、柴山さんのほかの端末（スマホ・iPad）と同じ内容にそろえます（2026-11-27 変更）。合言葉が無い端末では外へ送りません<br>
       ・個人ルールの利用者ID参照は置き場へ送らず、この端末の中だけに残ります<br>
       ・「AIで作る」を押した時だけ、その内容がFusionの中継（hibiki-worker）を経由してAI（Claude）へ送られます<br>
       ・タブを閉じてもデータは保持されます<br><br>
@@ -149,9 +149,12 @@ mark.std-hit{background:#ffe082;color:#1a1a1a;border-radius:2px;}
 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 16px;">
   <button class="hdr-btn" id="opsCloudBtn" onclick="pushOpsToCloud()">クラウドへ保存</button>
   <button class="hdr-btn" id="opsPullBtn" onclick="pullOpsFromCloud()">クラウドから読み込む</button>
-  <span style="font-size:.72rem;color:var(--sub);">「クラウドへ保存」を押すと柴山さんのサーバーへ送ります。押さなければ、この端末の中だけに保存します。読み込むと、この端末に無い施設を足し、ある施設は標準書を1件ずつ新しい方にそろえます。この端末にだけある標準書は消しません。「クラウドへ保存」も標準書を1件ずつ比べて新しい方を送り、クラウドにだけある標準書は消しません。</span>
+  <span style="font-size:.72rem;color:var(--sub);">登録すると自動でクラウドへ送り、開くと自動で読みます（合言葉がある端末だけ）。下の2つのボタンでも送る・読むができます。読み込むと、この端末に無い施設を足し、ある施設は標準書を1件ずつ新しい方にそろえます。この端末にだけある標準書は消しません。「クラウドへ保存」も標準書を1件ずつ比べて新しい方を送り、クラウドにだけある標準書は消しません。</span>
 </div>
 <div id="opsSyncStatus" style="font-size:.72rem;color:var(--sub);padding:0 16px 6px;"></div>
+<div id="opsAutoTimes" style="font-size:.85rem;color:var(--sub);padding:0 16px 6px;line-height:1.6;overflow-wrap:anywhere;"></div>
+<div id="opsAutoBanner" style="display:none;margin:0 16px 8px;padding:8px 10px;border:1px solid #ffb74d;background:rgba(255,183,77,.12);border-radius:8px;font-size:.9rem;line-height:1.6;overflow-wrap:anywhere;"></div>
+<div id="opsReloadAll" style="display:none;margin:0 16px 8px;padding:8px 10px;border:1px solid #ffe082;background:rgba(255,224,130,.12);border-radius:8px;font-size:.9rem;line-height:1.6;">登録すると自動で送り、開くと自動で読むようになりました。<b>全部の端末で一度ページを再読み込みしてください</b>（古い画面のままだと、ほかの端末の標準書を落とすことがあります）。<button class="hdr-btn" style="margin-left:6px;min-height:36px;" onclick="dismissOpsReloadAll()">わかった</button></div>
 
 <!-- Phase 0: 施設一覧 -->
 <div class="phase active" id="phaseList">
@@ -194,6 +197,7 @@ mark.std-hit{background:#ffe082;color:#1a1a1a;border-radius:2px;}
         <div class="form-group"><label>業務の区分（1つ・未選択可）</label><select id="st-cat"></select></div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;cursor:pointer;"><input type="checkbox" id="st-pin" style="width:22px;height:22px;"> ★ 上に固定する（一覧・1日の流れの一番上に出す）</label>
+      <div class="form-group"><label>何を変えたか（一言・空でもよい）</label><input type="text" id="st-changenote" placeholder="例：夕方の手順を1つ足した"></div>
 
       <div class="form-group">
         <label>個人ルール参照ポインタ（響・利用者支援系のIDを参照）</label>
@@ -259,7 +263,7 @@ mark.std-hit{background:#ffe082;color:#1a1a1a;border-radius:2px;}
 // ═══════════════════════════════════════════════
 const STORE_PREFIX_OPS = 'hibiki_ops_facility_';
 const INDEX_KEY_OPS    = 'hibiki_ops_index';
-const CONSENT_KEY_OPS  = 'hibiki_ops_consent';
+const CONSENT_KEY_OPS  = 'hibiki_ops_consent_v2';  // 2026-11-27 自動で送る・読むに変わったため、確認を取り直す（旧：hibiki_ops_consent）
 
 let currentFacilityId = null;
 let currentFacility = null;
@@ -432,6 +436,8 @@ function showStandardForm(editId) {
   document.getElementById('st-references').value = '';
   fillStdSelects('', '');
   document.getElementById('st-pin').checked = false;
+  document.getElementById('st-changenote').value = '';
+  stdEditBase = null;
   document.getElementById('standardForm').dataset.editId = '';
   if (editId) {
     const s = (currentFacility.modules.standards || []).find(x => x.id === editId);
@@ -445,6 +451,7 @@ function showStandardForm(editId) {
       document.getElementById('st-references').value = s.references || '';
       fillStdSelects(s.timeSlot || '', s.category || '');
       document.getElementById('st-pin').checked = !!s.pinned;
+      stdEditBase = { facId: currentFacility.id, id: s.id, t: stdTime(s), title: s.title };
       standardFormPersonRefs = [...(s.personRefs || [])];
       document.getElementById('standardForm').dataset.editId = editId;
     }
@@ -455,6 +462,7 @@ function showStandardForm(editId) {
 }
 function hideStandardForm() {
   document.getElementById('standardForm').style.display = 'none';
+  if (opsPullDeferred) { opsPullDeferred = false; setTimeout(autoPullOps, 0); }  // ① 開いている間に待たせた読込（2026-11-27）
 }
 function submitStandardForm() {
   const title = document.getElementById('st-title').value.trim();
@@ -477,21 +485,35 @@ function submitStandardForm() {
     personRefs: [...standardFormPersonRefs],
     createdAt: prev?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
+    changes: (prev?.changes || []).slice(),
     // B-2：編集時も5Sゲートの進捗は引き継ぐ（内容編集で進捗を消さない）
     phase5s: prev?.phase5s || null,
     phase5sHistory: prev?.phase5sHistory || [],
   };
+  // 変わった欄を記録する。中身も一言も変わっていなければ記録も更新時刻も増やさない（変えること15・2026-11-27）
+  const note = document.getElementById('st-changenote').value.trim();
+  const nv = v => (v == null || v === false) ? '' : String(v);
+  const fields = prev ? STD_CHANGE_FIELDS.filter(([k]) => nv(prev[k]) !== nv(entry[k])).map(([, l]) => l) : ['新規作成'];
+  if (!fields.length && !note) {
+    entry.updatedAt = prev.updatedAt;
+  } else {
+    addStdChange(entry, fields, note, entry.updatedAt);
+  }
   const idx = currentFacility.modules.standards.findIndex(x => x.id === editId);
   if (idx >= 0) currentFacility.modules.standards[idx] = entry; else currentFacility.modules.standards.push(entry);
   saveCurrentFacility();
   hideStandardForm();
   renderStandards();
+  if (fields.length || note) autoPushOps(stdEditBase);  // 11 登録したら自動で送る（編集中に別の端末でも直されていたら知らせる）
 }
 function deleteStandard(id) {
   if (!confirm('この運用標準書を削除しますか？')) return;
   currentFacility.modules.standards = (currentFacility.modules.standards || []).filter(x => x.id !== id);
+  // 消した標準書のID・時刻を残して同期する（それより古い版は戻さない・施設の削除と同じ形）（2026-11-27 ②）
+  currentFacility.modules.stdDeleted = (currentFacility.modules.stdDeleted || []).filter(t => t.id !== id).concat([{ id, deletedAt: new Date().toISOString() }]);
   saveCurrentFacility();
   renderStandards();
+  autoPushOps();
 }
 // ═══ 検索・分類・1日の流れ（board#569・2026-11-19・設計書「響②_運用標準書_検索と1日の流れ_設計書.md」）
 // 分類の言葉はここ1か所だけ（後で変える時はここを直す。保存済みの値が無くなっても消さず「その他（旧：○○）」と出す）
@@ -617,6 +639,7 @@ function renderStandards() {
       <div class="standard-field"><b>⑥参考文献・引用</b>${hl(s.references || '—')}</div>
       ${(s.personRefs && s.personRefs.length) ? `<div class="standard-field"><b>個人ルール参照</b>${s.personRefs.map(id => `<span class="person-ref-chip">${esc(lookupPersonAlias(id) || `未検出・ID:${id}`)}</span>`).join('')}</div>` : ''}
       ${render5sGateBlock(s)}
+      ${renderStdChanges(s)}
       <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
         <button class="hdr-btn" onclick="showStandardForm('${s.id}')">編集</button>
         <button class="del-btn" onclick="deleteStandard('${s.id}')">✕ 削除</button>
@@ -669,6 +692,7 @@ function advance5sStage(id) {
   s.phase5sHistory.push({ phase: s.phase5s, at: new Date().toISOString() });
   saveCurrentFacility();
   renderStandards();
+  onStd5sAdvanced(s);  // 2026-11-27 ③：5Sも変更の記録＋自動送信（ゲートの判定は触らない）
 }
 
 // ═══════════════════════════════════════════════
@@ -949,53 +973,156 @@ async function syncOps() {
 
 // 2026-11-16（設計発注）：送る・読み込むを分ける。syncOps（取り込みで端末の施設を消し得る）はボタンから呼ばない。
 // 送る：クラウドの施設は消さず、この端末の施設を足して（同じ施設は新しい方）保存する。送る前に件数を見せて確認する。
+// ═══ 自動の送る・読む（board#573・2026-11-27・設計書「追加（2026-11-27 16:4x）」） ═══
+const OPS_APP_VERSION = 2;                         // 14 画面の版。保存する文書に入れ、クラウドの版が新しければ送らない
+const OPS_PUSH_PENDING_KEY = 'hibiki_ops_push_pending';
+const OPS_RELOAD_ALL_KEY = 'hibiki_ops_reload_all_v2';
+let opsPullDeferred = false;
+let stdEditBase = null;  // 編集を始めた時の版（施設ID・標準書ID・新しさ・題名）
+const STD_CHANGE_FIELDS = [['title', '題名'], ['purpose', '目的'], ['timing', '運用時期'], ['goal', 'ゴール'], ['procedure', '手順'], ['notes', '留意事項'], ['references', '参考'], ['timeSlot', '時間帯'], ['category', '区分'], ['pinned', '固定']];
+
+function addStdChange(st, fields, note, at) {
+  st.changes = [{ at: at || new Date().toISOString(), fields, note: note || '' }].concat(st.changes || []).slice(0, 20);  // 新しい順・最大20
+}
+function onStd5sAdvanced(s) {
+  addStdChange(s, ['5S'], '', s.phase5sHistory[s.phase5sHistory.length - 1].at);
+  saveCurrentFacility();
+  renderStandards();
+  autoPushOps();
+}
+function renderStdChanges(s) {
+  const ch = s.changes || [];
+  if (!ch.length) return '';
+  return `<div class="standard-field" style="margin-top:8px;"><b>変更の記録</b>${ch.map(c => `<div style="font-size:.85rem;color:var(--sub);overflow-wrap:anywhere;">${esc(fmtDateTime(c.at))}　${esc((c.fields || []).length ? c.fields.join('・') + 'を変更' : '一言のみ')}${c.note ? '　「' + esc(c.note) + '」' : ''}</div>`).join('')}</div>`;
+}
+function isStdFormOpen() {
+  const f = document.getElementById('standardForm');
+  return !!f && f.style.display !== 'none';
+}
+function hasOpsConsent() { try { return localStorage.getItem(CONSENT_KEY_OPS) === '1'; } catch (e) { return false; } }
+function setOpsBanner(html) {
+  const el = document.getElementById('opsAutoBanner');
+  if (!el) return;
+  el.innerHTML = html || '';
+  el.style.display = html ? '' : 'none';
+}
+function renderOpsAutoTimes() {
+  const el = document.getElementById('opsAutoTimes');
+  if (!el) return;
+  if (!opsToken()) { el.textContent = 'この端末はまだつながっていません（合言葉が無いため、自動で送る・読むはしていません）'; return; }
+  let pull = '', push = '';
+  try { pull = localStorage.getItem(OPS_LAST_PULL_KEY) || ''; push = localStorage.getItem(OPS_LAST_PUSH_KEY) || ''; } catch (e) {}
+  el.innerHTML = `最後に送った時刻：<b>${push ? esc(fmtDateTime(push)) : 'まだ'}</b>　／　最後に読んだ時刻：<b>${pull ? esc(fmtDateTime(pull)) : 'まだ'}</b>`;
+}
+function dismissOpsReloadAll() {
+  try { localStorage.setItem(OPS_RELOAD_ALL_KEY, '1'); } catch (e) {}
+  document.getElementById('opsReloadAll').style.display = 'none';
+}
+
+// 送る本体：クラウドを読み、施設・標準書を1件ずつ新しい方で合流して送る（ボタンと自動で共通）
+async function pushOpsCore(confirmFn, edited) {
+  const cloud = (await opsFetch('GET')).value || { facilities: [], deleted: [] };
+  let clash = '';
+  if (edited) {
+    const cf = (cloud.facilities || []).find(f => f && f.id === edited.facId);
+    const cs = cf && ((cf.modules && cf.modules.standards) || []).find(x => x.id === edited.id);
+    if (cs && stdTime(cs) > edited.t) clash = edited.title || cs.title || '';
+  }
+  if ((+cloud.appVersion || 0) > OPS_APP_VERSION) {
+    const e = new Error('画面が古いので再読み込みしてください'); e.stale = true; throw e;  // 14
+  }
+  const local = localOpsDoc();
+  if (confirmFn && !confirmFn(cloud, local)) return null;
+  const merged = mergeOpsDocs({ facilities: cloud.facilities || [], deleted: [] }, { facilities: local.facilities, deleted: [] });
+  merged.deleted = cloud.deleted || [];
+  // 標準書は1件ずつ新しい方を採る（読み込みと同じ比べ方）。クラウドにだけある標準書は落とさない（2026-11-21・変えること9）
+  const cloudById = new Map((cloud.facilities || []).filter(f => f && f.id).map(f => [f.id, f]));
+  const localById = new Map(local.facilities.map(f => [f.id, f]));
+  merged.facilities = merged.facilities.map(f => {
+    const cf = cloudById.get(f.id), lf = localById.get(f.id);
+    return (cf && lf) ? stripForShare(mergeFacStandards(f, cf, lf)) : f;
+  });
+  merged.appVersion = OPS_APP_VERSION;
+  const savedAt = (await opsFetch('PUT', merged)).savedAt;
+  try { localStorage.setItem(OPS_LAST_PUSH_KEY, savedAt || new Date().toISOString()); localStorage.removeItem(OPS_PUSH_PENDING_KEY); } catch (e) {}
+  renderOpsSyncTimes(); renderOpsAutoTimes();
+  setOpsBanner(clash ? `編集している間に、別の端末でも「${esc(clash)}」が直されていました。<b>この端末で登録した内容で上書きしました</b>（別の端末で直した分は残っていません。必要なら、もう一度直してください）。` : '');
+  return { merged, savedAt };
+}
+function staleScreenMsg() {
+  setOpsBanner('画面が古いので、送っていません。<b>ページを再読み込みしてください</b>（ほかの端末で新しい画面が使われています）。');
+}
+
 async function pushOpsToCloud() {
   if (!opsToken()) { alert('合言葉が設定されていません。ミツメルで合言葉を設定してから押してください。'); return; }
   if (opsSyncRunning) return;
   opsSyncRunning = true;
   try {
     setOpsStatus('クラウドの件数を確かめています…');
-    const cloud = (await opsFetch('GET')).value || { facilities: [], deleted: [] };
-    const local = localOpsDoc();
-    // 前回この端末から保存した後に新しくなった標準書の件数（題名は出さない・未保存なら全件）（2026-11-21・完了条件17）
-    let lastPush = '';
-    try { lastPush = localStorage.getItem(OPS_LAST_PUSH_KEY) || ''; } catch (e) {}
-    const changed = local.facilities.reduce((n, f) => n + ((f.modules && f.modules.standards) || []).filter(st => !lastPush || stdTime(st) > lastPush).length, 0);
-    const head = `クラウドにある施設：${(cloud.facilities || []).length}件\nこの端末の施設：${local.facilities.length}件\n前回この端末から保存した後に新しくなった標準書：${changed}件\n\n`;
-    const ok = confirm(changed
-      ? head + 'この端末の施設を柴山さんのサーバーへ送ります。クラウドにだけある施設・標準書は消しません。送りますか？'
-      : head + '送る新しい変更がありません。標準書の編集画面で『登録する』を押しましたか？それでも送りますか？');
-    if (!ok) { setOpsStatus('送るのをやめました。この端末の中だけに保存しています。'); return; }
-    const merged = mergeOpsDocs({ facilities: cloud.facilities || [], deleted: [] }, { facilities: local.facilities, deleted: [] });
-    merged.deleted = cloud.deleted || [];
-    // 標準書は1件ずつ新しい方を採る（読み込みと同じ比べ方）。クラウドにだけある標準書は落とさない（2026-11-21・変えること9）
-    const cloudById = new Map((cloud.facilities || []).filter(f => f && f.id).map(f => [f.id, f]));
-    const localById = new Map(local.facilities.map(f => [f.id, f]));
-    merged.facilities = merged.facilities.map(f => {
-      const cf = cloudById.get(f.id), lf = localById.get(f.id);
-      return (cf && lf) ? stripForShare(mergeFacStandards(f, cf, lf)) : f;
+    const r = await pushOpsCore((cloud, local) => {
+      // 前回この端末から保存した後に新しくなった標準書の件数（題名は出さない・未保存なら全件）（2026-11-21・完了条件17）
+      let lastPush = '';
+      try { lastPush = localStorage.getItem(OPS_LAST_PUSH_KEY) || ''; } catch (e) {}
+      const changed = local.facilities.reduce((n, f) => n + ((f.modules && f.modules.standards) || []).filter(st => !lastPush || stdTime(st) > lastPush).length, 0);
+      const head = `クラウドにある施設：${(cloud.facilities || []).length}件\nこの端末の施設：${local.facilities.length}件\n前回この端末から保存した後に新しくなった標準書：${changed}件\n\n`;
+      return confirm(changed
+        ? head + 'この端末の施設を柴山さんのサーバーへ送ります。クラウドにだけある施設・標準書は消しません。送りますか？'
+        : head + '送る新しい変更がありません。標準書の編集画面で『登録する』を押しましたか？それでも送りますか？');
     });
-    const savedAt = (await opsFetch('PUT', merged)).savedAt;
-    try { localStorage.setItem(OPS_LAST_PUSH_KEY, savedAt || new Date().toISOString()); } catch (e) {}
-    renderOpsSyncTimes();
-    setOpsStatus('クラウドへ送りました（クラウドの施設：' + merged.facilities.length + '件・最終保存：' + fmtDateTime(savedAt) + '）');
+    if (!r) { setOpsStatus('送るのをやめました。この端末の中だけに保存しています。'); return; }
+    setOpsStatus('クラウドへ送りました（クラウドの施設：' + r.merged.facilities.length + '件・最終保存：' + fmtDateTime(r.savedAt) + '）');
   } catch (e) {
-    setOpsStatus('クラウドへ送れませんでした。この端末には保存されています。（' + e.message + '）');
+    if (e.stale) { staleScreenMsg(); setOpsStatus('送っていません（画面が古いため）'); }
+    else setOpsStatus('クラウドへ送れませんでした。この端末には保存されています。（' + e.message + '）');
   } finally {
     opsSyncRunning = false;
   }
 }
+
+// 11 確認なしで送る。失敗したら上部に出し、次に開いた時も送り直す
+let opsPushAgain = false;
+async function autoPushOps(edited) {
+  if (!opsToken()) { renderOpsAutoTimes(); return; }
+  try { localStorage.setItem(OPS_PUSH_PENDING_KEY, '1'); } catch (e) {}
+  if (opsSyncRunning) { opsPushAgain = true; return; }
+  opsSyncRunning = true;
+  try {
+    setOpsStatus('自動でクラウドへ送っています…');
+    await pushOpsCore(null, edited || null);
+    setOpsStatus('自動でクラウドへ送りました');
+  } catch (e) {
+    if (e.stale) { staleScreenMsg(); setOpsStatus('送っていません（画面が古いため）'); }
+    else {
+      setOpsBanner('まだ携帯に届いていません。<button class="hdr-btn" style="margin-left:6px;min-height:36px;" onclick="autoPushOps()">もう一度送る</button>（次に開いた時も自動で送り直します）');
+      setOpsStatus('自動で送れませんでした。（' + e.message + '）');
+    }
+  } finally {
+    opsSyncRunning = false;
+    if (opsPushAgain) { opsPushAgain = false; setTimeout(autoPushOps, 0); }
+    else if (opsPullDeferred && !isStdFormOpen()) { opsPullDeferred = false; setTimeout(autoPullOps, 0); }
+  }
+}
+
 // 読み込む：この端末に無い施設を足し、ある施設は標準書を1件ずつ新しい方にそろえる。この端末にだけある標準書は消さない（2026-11-21 注記を実際の動きに是正）。
 // 施設の標準書を、クラウド版と端末版の和集合にし、同じIDは新しい方を採る（並びは採った施設の順、無い分は後ろへ）
+function mergeStdTombs(...lists) {
+  const m = new Map();
+  lists.forEach(l => (l || []).forEach(t => { if (t && t.id && (!m.has(t.id) || String(t.deletedAt) > String(m.get(t.id).deletedAt))) m.set(t.id, t); }));
+  return [...m.values()];
+}
 function mergeFacStandards(base, cf, lf) {
   const out = JSON.parse(JSON.stringify(base));
   out.modules = out.modules || {};
+  const tombs = mergeStdTombs(cf.modules && cf.modules.stdDeleted, lf.modules && lf.modules.stdDeleted);
+  const tombAt = new Map(tombs.map(t => [t.id, String(t.deletedAt)]));
+  out.modules.stdDeleted = tombs;
   const pick = new Map();
   [...((cf.modules && cf.modules.standards) || []), ...((lf.modules && lf.modules.standards) || [])].forEach(st => {
     if (!st || !st.id) return;
     const cur = pick.get(st.id);
     if (!cur || stdTime(st) > stdTime(cur)) pick.set(st.id, st);
   });
+  pick.forEach((v, k) => { if (tombAt.has(k) && stdTime(v) <= tombAt.get(k)) pick.delete(k); });  // 消した時刻より古い版は戻さない
   const order = ((base.modules && base.modules.standards) || []).map(x => x.id);
   pick.forEach((v, k) => { if (!order.includes(k)) order.push(k); });
   out.modules.standards = order.filter(k => pick.has(k)).map(k => JSON.parse(JSON.stringify(pick.get(k))));
@@ -1013,14 +1140,20 @@ function stdTime(s) {
 function planStdMerge(localF, cloudF) {
   const loc = (localF.modules && localF.modules.standards) || [];
   const byId = new Map(loc.map(x => [x.id, x]));
-  const updates = [], adds = [];
+  const updates = [], adds = [], removes = [];
+  const tombs = mergeStdTombs(localF.modules && localF.modules.stdDeleted, cloudF.modules && cloudF.modules.stdDeleted);
+  const tombAt = new Map(tombs.map(t => [t.id, String(t.deletedAt)]));
   ((cloudF.modules && cloudF.modules.standards) || []).forEach(cs => {
     if (!cs || !cs.id) return;
+    if (tombAt.has(cs.id) && stdTime(cs) <= tombAt.get(cs.id)) return;  // 消したものは戻さない
     const ls = byId.get(cs.id);
     if (!ls) adds.push(cs);
     else if (stdTime(cs) > stdTime(ls)) updates.push(cs);
   });
-  return { updates, adds };
+  // 別の端末で消された標準書（消した時刻よりこの端末の版が古いもの）だけをこの端末からも消す。消していない分は消さない
+  loc.forEach(ls => { if (tombAt.has(ls.id) && stdTime(ls) <= tombAt.get(ls.id)) removes.push(ls.id); });
+  const tombsChanged = JSON.stringify(tombs.map(t => t.id + t.deletedAt).sort()) !== JSON.stringify(((localF.modules && localF.modules.stdDeleted) || []).map(t => t.id + t.deletedAt).sort());
+  return { updates, adds, removes, tombs, tombsChanged };
 }
 function applyStdMerge(localF, plan) {
   localF.modules = localF.modules || {};
@@ -1036,6 +1169,45 @@ function applyStdMerge(localF, plan) {
     c.personRefs = [];
     list.push(c);
   });
+  if (plan.removes && plan.removes.length) localF.modules.standards = list.filter(x => !plan.removes.includes(x.id));
+  if (plan.tombs) localF.modules.stdDeleted = plan.tombs;
+}
+
+async function pullOpsCore(confirmFn) {
+  const cloud = (await opsFetch('GET')).value || { facilities: [] };
+  const idx = getIndex();
+  const have = new Set(idx.map(x => x.id));
+  const newFacs = [], merges = [];
+  let nUpd = 0, nAdd = 0, nDel = 0;
+  (cloud.facilities || []).forEach(f => {
+    if (!f || !f.id) return;
+    if (!have.has(f.id)) { newFacs.push(f); return; }
+    const lf = loadFacilityById(f.id);
+    if (!lf) return;
+    const plan = planStdMerge(lf, f);
+    if (plan.updates.length || plan.adds.length || plan.removes.length || plan.tombsChanged) {
+      merges.push({ lf, plan }); nUpd += plan.updates.length; nAdd += plan.adds.length; nDel += plan.removes.length;
+    }
+  });
+  try { localStorage.setItem(OPS_LAST_PULL_KEY, new Date().toISOString()); } catch (e) {}
+  renderOpsSyncTimes(); renderOpsAutoTimes();
+  const counts = { newFacs: newFacs.length, nUpd, nAdd, nDel };
+  if (!newFacs.length && !merges.length) return { counts, applied: false };
+  if (confirmFn && !confirmFn(counts)) return { counts, applied: false, cancelled: true };
+  newFacs.forEach(f => {
+    const c = JSON.parse(JSON.stringify(f));
+    ((c.modules && c.modules.standards) || []).forEach(s => { s.personRefs = []; });
+    localStorage.setItem(STORE_PREFIX_OPS + c.id, JSON.stringify(c));
+    idx.push({ id: c.id, name: (c.meta && c.meta.name) || '', updatedAt: (c.meta && c.meta.updatedAt) || '' });
+  });
+  setIndex(idx);
+  merges.forEach(({ lf, plan }) => {
+    applyStdMerge(lf, plan);
+    localStorage.setItem(STORE_PREFIX_OPS + lf.id, JSON.stringify(lf));
+    if (currentFacility && currentFacility.id === lf.id) currentFacility = lf;
+  });
+  if (currentFacility) renderStandards(); else renderFacilityList();
+  return { counts, applied: true };
 }
 
 async function pullOpsFromCloud() {
@@ -1044,41 +1216,10 @@ async function pullOpsFromCloud() {
   opsSyncRunning = true;
   try {
     setOpsStatus('クラウドから読み込んでいます…');
-    const cloud = (await opsFetch('GET')).value || { facilities: [] };
-    const idx = getIndex();
-    const have = new Set(idx.map(x => x.id));
-    const newFacs = [], merges = [];
-    let nUpd = 0, nAdd = 0;
-    (cloud.facilities || []).forEach(f => {
-      if (!f || !f.id) return;
-      if (!have.has(f.id)) { newFacs.push(f); return; }
-      const lf = loadFacilityById(f.id);
-      if (!lf) return;
-      const plan = planStdMerge(lf, f);
-      if (plan.updates.length || plan.adds.length) { merges.push({ lf, plan }); nUpd += plan.updates.length; nAdd += plan.adds.length; }
-    });
-    try { localStorage.setItem(OPS_LAST_PULL_KEY, new Date().toISOString()); } catch (e) {}
-    renderOpsSyncTimes();
-    if (!newFacs.length && !merges.length) {
-      setOpsStatus('クラウドに新しいものはありませんでした（この端末はそのままです）');
-      return;
-    }
-    const msg = `クラウドから読み込みます。\n・この端末に無い施設：${newFacs.length}件を足す\n・この端末にある施設の標準書：更新${nUpd}件・追加${nAdd}件\n\nこの端末にだけある標準書・この端末の方が新しい標準書は消さず、戻しません。よろしいですか？`;
-    if (!confirm(msg)) { setOpsStatus('読み込みをやめました（この端末はそのままです）'); return; }
-    newFacs.forEach(f => {
-      const c = JSON.parse(JSON.stringify(f));
-      ((c.modules && c.modules.standards) || []).forEach(s => { s.personRefs = []; });
-      localStorage.setItem(STORE_PREFIX_OPS + c.id, JSON.stringify(c));
-      idx.push({ id: c.id, name: (c.meta && c.meta.name) || '', updatedAt: (c.meta && c.meta.updatedAt) || '' });
-    });
-    setIndex(idx);
-    merges.forEach(({ lf, plan }) => {
-      applyStdMerge(lf, plan);
-      localStorage.setItem(STORE_PREFIX_OPS + lf.id, JSON.stringify(lf));
-      if (currentFacility && currentFacility.id === lf.id) currentFacility = lf;
-    });
-    setOpsStatus(`クラウドから読み込みました：施設${newFacs.length}件を追加・標準書を更新${nUpd}件・追加${nAdd}件（端末にだけある標準書は消していません）`);
-    if (currentFacility) renderStandards(); else renderFacilityList();
+    const r = await pullOpsCore(c => confirm(`クラウドから読み込みます。\n・この端末に無い施設：${c.newFacs}件を足す\n・この端末にある施設の標準書：更新${c.nUpd}件・追加${c.nAdd}件・別の端末で消したもの${c.nDel}件を消す\n\nこの端末にだけある標準書・この端末の方が新しい標準書は消さず、戻しません。よろしいですか？`));
+    if (r.cancelled) setOpsStatus('読み込みをやめました（この端末はそのままです）');
+    else if (!r.applied) setOpsStatus('クラウドに新しいものはありませんでした（この端末はそのままです）');
+    else setOpsStatus(`クラウドから読み込みました：施設${r.counts.newFacs}件を追加・標準書を更新${r.counts.nUpd}件・追加${r.counts.nAdd}件・消す${r.counts.nDel}件（端末にだけある標準書は消していません）`);
   } catch (e) {
     setOpsStatus('クラウドから読み込めませんでした。（' + e.message + '）');
   } finally {
@@ -1086,13 +1227,42 @@ async function pullOpsFromCloud() {
   }
 }
 
+// 12 開いた時・画面に戻った時に確認なしで読む（① 編集画面を開いている間は待たせる）
+async function autoPullOps() {
+  if (!opsToken()) { renderOpsAutoTimes(); return; }
+  if (isStdFormOpen()) { opsPullDeferred = true; return; }
+  if (opsSyncRunning) { opsPullDeferred = true; return; }  // 送っている最中なら、終わってから読む
+  opsSyncRunning = true;
+  try {
+    const r = await pullOpsCore(null);
+    const c = r.counts, n = c.nUpd + c.nAdd + c.nDel;
+    setOpsStatus(r.applied ? `${n}件を新しくしました（施設の追加${c.newFacs}件・更新${c.nUpd}件・追加${c.nAdd}件・消す${c.nDel}件）` : '最新です（クラウドに新しいものはありませんでした）');
+  } catch (e) {
+    setOpsStatus('自動で読み込めませんでした。（' + e.message + '）');
+  } finally {
+    opsSyncRunning = false;
+  }
+}
+async function autoSyncOnOpen() {
+  if (!hasOpsConsent()) return;
+  await autoPullOps();
+  let pending = false;
+  try { pending = localStorage.getItem(OPS_PUSH_PENDING_KEY) === '1'; } catch (e) {}
+  if (pending) await autoPushOps();  // 19 前回送れなかった分を送り直す
+}
+
 // ═══════════════════════════════════════════════
 //  起動
 // ═══════════════════════════════════════════════
-// 開いた時は送らない（2026-11-16・設計発注）。送るのは「クラウドへ保存」を押した時だけ。
+// 2026-11-27（board#573）：開いた時・画面に戻った時に自動で読み、登録したら自動で送る（合言葉がある端末だけ）。
+// 旧：開いた時は送らない・送るのは「クラウドへ保存」を押した時だけ（2026-11-16）。ボタンは残している。
 checkConsent();
 renderFacilityList();
-setOpsStatus('この端末の中だけに保存しています。ほかの端末と共有する時は「クラウドへ保存」を押してください。');
+renderOpsAutoTimes();
+try { if (!localStorage.getItem(OPS_RELOAD_ALL_KEY)) document.getElementById('opsReloadAll').style.display = ''; } catch (e) {}
+setOpsStatus(opsToken() ? '開いたのでクラウドを確かめています…' : 'この端末の中だけに保存しています（合言葉が無いため自動で送る・読むはしません）。');
+autoSyncOnOpen();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && hasOpsConsent()) autoPullOps(); });
 </script>
 <script src="fusionos-shell.js"></script>
 </body>
