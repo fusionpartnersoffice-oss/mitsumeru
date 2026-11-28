@@ -2964,6 +2964,18 @@ function formatDashboardBlock(dash, premise) {
     : '予定・用事が「今の職場の最新の前提」と食い違う時は、更新時刻の新しい方を優先すること。';
   return `\n【代表ダッシュボード（最新）${when}】\n${dash.text}\n${rule}\n`;
 }
+// 週次・月次の曜日の取り違え（12/4を火曜等）を防ぐ（board#574・2026-11-28設計発注）：
+// 今日から6週間の日付と曜日を画面側で計算して渡し、曜日はこの表からだけ付けさせる。
+function formatWeekdayTableBlock() {
+  const rows = [];
+  const d = new Date();
+  for (let i = 0; i < 42; i++) {
+    rows.push(`${localDateStr(d)}（${'日月火水木金土'[d.getDay()]}）`);
+    d.setDate(d.getDate() + 1);
+  }
+  return `\n【日付と曜日の表（今日から6週間・画面で計算済み）】\n${rows.join('、')}\n**日付に曜日を付ける時は、必ずこの表を使うこと。表に無い日付には曜日を付けないこと。**\n`;
+}
+const SUMMARY_TASK_STATUS_RULE = '- ダッシュボード・日次記録で済んだ用事は「済み」、要らなくなった用事は「（理由）により終了」と書くこと。消さないこと。予定の日時はダッシュボードを正とすること（board#574）';
 function formatTodayDateBlock() {
   const d = new Date();
   const ds = localDateStr(d);
@@ -5226,6 +5238,8 @@ async function generateWeeklySummary() {
   // 2026-11-08是正（柴山さん承認・秘書依頼）：週次は前提ファイルを一切読んでおらず、退職日・手続き・待ち事項などの
   // 現在の事実を踏まえられなかった。夜の評価と同じ取得先から前提を読み、参考情報として渡す（失敗時はnullで続行）。
   const weeklyPremise = await fetchSanchoPremise();
+  // board#574：朝の参謀と同じ代表ダッシュボードを読む（既存の読み込み口・新しいfetch先なし）
+  const weeklyDashboard = await fetchDashboardSections();
 
   // 2026-10-20是正（総務・Cowork依頼）：旧実装は朝の申告値(hp-val/mp-val)だけを集計し、夜の締め後の値が
   // 反映されず平均が実際より明るく出ていた。夜の値は端末側(hp-close-val)が毎日0時の日付切替で消えるため、
@@ -5321,7 +5335,8 @@ ${closeStatsText}
 - 記録の言葉を、意味が変わる形で短くまとめ直さないこと（文が途中で切れる・否定や条件の対象が入れ替わる言い換えは禁止）。迷う箇所は原文のまま引用する
 - 原因・理由づけ（〜だから、〜が影響した）は、記録に書かれている場合だけ書くこと。書かれていない因果は断定せず、「〜かもしれません」と推測であることを明記するか書かない。記録に出てこない語で状態を説明しないこと
 - 「思考メモ」に書かれた見立て・評価は柴山さん自身のものです。「柴山さんのメモでは」と出どころを添えて書き、参謀の判断として事実のように書き切らないこと
-${weeklyPremiseBlock}
+${SUMMARY_TASK_STATUS_RULE}
+${formatWeekdayTableBlock()}${weeklyPremiseBlock}${formatDashboardBlock(weeklyDashboard, weeklyPremise)}
 ${records.join('\n\n')}
 
 以下の形式で出力してください：
@@ -5415,12 +5430,15 @@ async function generateMonthlySummary() {
   }
 
   const yearMonth = `${year}\u5E74${month+1}\u6708`;
+  // board#574：週次と同じく、曜日の表と代表ダッシュボード（朝と同じ読み込み口）を渡す
+  const monthlyDashboard = await fetchDashboardSections();
   const prompt = `\u3042\u306A\u305F\u306FFusion Partners\u4EE3\u8868\u306E\u300CSuccessOS \u7D71\u5408\u7D4C\u55B6\u53C2\u8B00\u300D\u3067\u3059\u3002
 \u4EE5\u4E0B\u306F${yearMonth}\u306E\u5168\u8A18\u9332\u3067\u3059\u3002\u6708\u6B21\u30B5\u30DE\u30EA\u30FC\u3092\u751F\u6210\u3057\u3066\u304F\u3060\u3055\u3044\u3002
 \u4E0A\u8A18\u306E\u8A18\u9332\u306B\u66F8\u304B\u308C\u3066\u3044\u306A\u3044\u51FA\u6765\u4E8B\u30FB\u8981\u56E0\u3092\u5275\u4F5C\u3057\u306A\u3044\u3053\u3068\u3002\u8A18\u9332\u306B\u306A\u3044\u5834\u5408\u306F\u300C\u7279\u306B\u306A\u3057\u300D\u3068\u66F8\u304F\u3053\u3068\u3002
 \u6587\u4F53\uFF1A\u786C\u3044\u5206\u6790\u30EC\u30DD\u30FC\u30C8\u7684\u306A\u8A00\u3044\u56DE\u3057\u306F\u907F\u3051\u3001\u53E3\u8A9E\u7684\u3067\u67D4\u3089\u304B\u3044\u8A00\u3044\u65B9\u306B\u3059\u308B\u3053\u3068\u3002
 HP/MP\u306E\u63A8\u79FB\u306F\u300E\u591C\u306E\u7DE0\u3081\u5F8C\u300F\u306E\u5024\u3067\u8A55\u4FA1\u3059\u308B\u3002\u300E\u591C\u672A\u7DE0\u3081\u300F\u306E\u65E5\u306F\u63A8\u79FB\u306E\u8A55\u4FA1\u306B\u4F7F\u308F\u305A\u3001\u65E5\u6570\u3060\u3051\u66F8\u304F\u3002\u300E\u671D\u306E\u7533\u544A\u300F\u306F\u53C2\u8003\u306B\u3068\u3069\u3081\u3001\u63A8\u79FB\u306E\u6839\u62E0\u306B\u3057\u306A\u3044\u3002
-
+${SUMMARY_TASK_STATUS_RULE}
+${formatWeekdayTableBlock()}${formatDashboardBlock(monthlyDashboard, null)}
 ${records.join('\n\n')}
 
 \u4EE5\u4E0B\u306E\u5F62\u5F0F\u3067\u51FA\u529B\u3057\u3066\u304F\u3060\u3055\u3044\uFF1A
