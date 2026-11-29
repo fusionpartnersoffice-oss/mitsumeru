@@ -5047,7 +5047,7 @@ ${_tomorrowIchigon}`;
 
   const outputPayload = { text, _ts: Date.now() };
   localStorage.setItem(lsKey('output'), JSON.stringify(outputPayload));
-  cloudSave('output', outputPayload);
+  saveOutputWithRetry(outputPayload, targetDate);   // board#585 条件7：失敗したら知らせて送り直す
   // FUS-379是正（2026-09-01・柴山さん実害報告・設計原因特定）：朝の「モードを判定する」
   // （3970行）・夜の締め（3570行）はどちらもsyncToVault()を呼んでいるが、この
   // 「翌日戦略を生成する」ボタンだけ実装当初から呼び出しが無く、AI生成結果がVaultへ
@@ -5113,6 +5113,43 @@ async function sendOutputToCloud() {
   say(back.value && back.value.text === local.text
     ? '送りました。ほかの端末で開き直すか、画面に戻ると出ます。'
     : '送れたか確かめられませんでした。この端末の翌日戦略はそのまま残っています。もう一度押してください。');
+}
+// board#585 完了条件7（2026-11-29）：翌日戦略のクラウド保存は1回送るだけで、失敗しても
+// 上部の小さな同期表示が変わるだけだった。失敗を出力タブではっきり知らせ、時間を置いて自動で送り直す。
+// 生成はし直さない（端末に保存済みの文をそのまま送る）。端末側でその後に別の戦略が保存されたら送り直しはやめる。
+const OUTPUT_RETRY_DELAYS = [10000, 30000, 60000, 120000, 300000];
+let _outputRetryTimer = null;
+async function putOutputOnce(payload, date) {
+  try {
+    const key = kvPrefix() + 'output_' + date;
+    const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(key)}&token=${encodeURIComponent(getPrivateToken())}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, _ts: Date.now() })
+    });
+    return res.ok;
+  } catch (e) { return false; }
+}
+async function saveOutputWithRetry(payload, date, attempt = 0) {
+  clearTimeout(_outputRetryTimer);
+  const msg = document.getElementById('send-output-msg');
+  const say = (t, bad) => { if (msg) { msg.textContent = t; msg.style.color = bad ? '#c0392b' : ''; } };
+  const cur = lsLoad('output', date);
+  if (attempt > 0 && !(cur && cur.text === payload.text)) return;   // 端末側が別の戦略に変わった
+  showSyncStatus('saving');
+  if (await putOutputOnce(payload, date)) {
+    showSyncStatus('synced');
+    say(attempt > 0 ? 'クラウドへ送れました（送り直し' + attempt + '回目）。ほかの端末でも見られます。' : '');
+    return true;
+  }
+  showSyncStatus(navigator.onLine ? 'failed' : 'offline');
+  if (attempt >= OUTPUT_RETRY_DELAYS.length) {
+    say('⚠️ 翌日戦略をクラウドへ送れていません（ほかの端末には出ません）。この端末には残っています。電波のある所で「☁️ この端末の翌日戦略を、ほかの端末へ送る」を押してください。', true);
+    return false;
+  }
+  const sec = OUTPUT_RETRY_DELAYS[attempt] / 1000;
+  say(`⚠️ 翌日戦略をクラウドへ送れませんでした（ほかの端末にはまだ出ません）。この端末には残っています。${sec}秒後に自動で送り直します（${attempt + 1}/${OUTPUT_RETRY_DELAYS.length}回目）。`, true);
+  _outputRetryTimer = setTimeout(() => { saveOutputWithRetry(payload, date, attempt + 1); }, OUTPUT_RETRY_DELAYS[attempt]);
+  return false;
 }
 function showOutputCopyBtns() {
   const row = document.getElementById('output-copy-row');
