@@ -1580,6 +1580,8 @@
     <div class="output-box" id="output-markdown"></div>
     <div id="output-copy-row" style="display:none;flex-direction:column;gap:8px;margin-top:10px;">
       <button id="copy-daily-btn" class="btn-secondary" onclick="copySummaryBox('output-markdown','copy-daily-btn')" style="width:100%;">📋 今日のまとめをコピー</button>
+      <button id="send-output-btn" class="btn-secondary" onclick="sendOutputToCloud()" style="width:100%;">☁️ この端末の翌日戦略を、ほかの端末へ送る</button>
+      <div id="send-output-msg" style="font-size:13px;text-align:center;"></div>
     </div>
   </div>
 
@@ -5091,6 +5093,27 @@ function copyOutput(id) {
   navigator.clipboard.writeText(text).then(() => { alert('コピーしました！'); });
 }
 
+// board#585 完了条件6（2026-11-29・柴山さん「APIが1回分損した」）：この端末に残っている翌日戦略を、
+// 生成し直さずにクラウドへ送り、ほかの端末で読めるようにする。この端末の保存は消さない・変えない。
+// クラウドの方が新しい時は、確認してから送る。
+async function sendOutputToCloud() {
+  const msg = document.getElementById('send-output-msg');
+  const say = t => { if (msg) msg.textContent = t; };
+  const local = lsLoad('output');
+  if (!local || !local.text) { say('この端末には、この日の翌日戦略が残っていません。'); return; }
+  say('クラウドを確かめています…');
+  const st = await cloudLoadStatus('output');
+  if (st.authFailed) { say('クラウドに入れませんでした（トークンを確認してください）。この端末の翌日戦略はそのまま残っています。'); return; }
+  if (!st.ok) { say('クラウドにつながりませんでした。この端末の翌日戦略はそのまま残っています。電波のある所でもう一度押してください。'); return; }
+  if (st.value && st.value.text === local.text) { say('クラウドにはもう同じ翌日戦略があります。ほかの端末で開き直すと出ます。'); return; }
+  if (st.value && (st.value._ts || 0) > (local._ts || 0)
+      && !confirm('クラウドには、この端末より新しい翌日戦略があります。この端末のもので置き換えますか？')) { say('送りませんでした。'); return; }
+  await cloudSave('output', { text: local.text });
+  const back = await cloudLoadStatus('output');
+  say(back.value && back.value.text === local.text
+    ? '送りました。ほかの端末で開き直すか、画面に戻ると出ます。'
+    : '送れたか確かめられませんでした。この端末の翌日戦略はそのまま残っています。もう一度押してください。');
+}
 function showOutputCopyBtns() {
   const row = document.getElementById('output-copy-row');
   if (row) row.style.display = 'flex';
