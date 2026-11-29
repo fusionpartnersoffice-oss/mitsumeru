@@ -5081,7 +5081,7 @@ function copyOutput(id) {
 
 // board#585 完了条件6（2026-11-29・柴山さん「APIが1回分損した」）：この端末に残っている翌日戦略を、
 // 生成し直さずにクラウドへ送り、ほかの端末で読めるようにする。この端末の保存は消さない・変えない。
-// クラウドの方が新しい時は、確認してから送る。
+// クラウドの方が新しい時は送らない（board#585 条件9で変更）。
 async function sendOutputToCloud() {
   const msg = document.getElementById('send-output-msg');
   const say = t => { if (msg) msg.textContent = t; };
@@ -5092,11 +5092,12 @@ async function sendOutputToCloud() {
   if (st.authFailed) { say('クラウドに入れませんでした（トークンを確認してください）。この端末の翌日戦略はそのまま残っています。'); return; }
   if (!st.ok) { say('クラウドにつながりませんでした。この端末の翌日戦略はそのまま残っています。電波のある所でもう一度押してください。'); return; }
   if (st.value && st.value.text === local.text) { say('クラウドにはもう同じ翌日戦略があります。ほかの端末で開き直すと出ます。'); return; }
-  if (st.value && (st.value._ts || 0) > (local._ts || 0)
-      && !confirm('クラウドには、この端末より新しい翌日戦略があります。この端末のもので置き換えますか？')) { say('送りませんでした。'); return; }
-  await cloudSave('output', { text: local.text });
+  // board#585 完了条件9（2026-11-30・QA NG）：クラウドの方が新しければ送らない（確認して上書きする作りをやめた）。
+  // 時刻は生成した時のまま送る（Date.now()で付け直すと、古いものが新しく見えて他端末の新しいものに勝ってしまう）。
+  const r = await putOutputOnce(local, targetDate);
+  if (r === 'newer') { say('クラウドには、この端末より新しい翌日戦略があります（ほかの端末で後から作ったもの）。上書きしないため、送りませんでした。'); return; }
   const back = await cloudLoadStatus('output');
-  say(back.value && back.value.text === local.text
+  say(r === 'ok' && back.value && back.value.text === local.text
     ? '送りました。ほかの端末で開き直すか、画面に戻ると出ます。'
     : '送れたか確かめられませんでした。この端末の翌日戦略はそのまま残っています。もう一度押してください。');
 }
@@ -5105,15 +5106,25 @@ async function sendOutputToCloud() {
 // 生成はし直さない（端末に保存済みの文をそのまま送る）。端末側でその後に別の戦略が保存されたら送り直しはやめる。
 const OUTPUT_RETRY_DELAYS = [10000, 30000, 60000, 120000, 300000];
 let _outputRetryTimer = null;
+// 戻り値：'ok'（送れた）／'fail'（送れなかった・送り直してよい）／'newer'（クラウドの方が新しい・送らない）
+// board#585 完了条件9：送る直前にクラウドを読み、クラウドの方が新しければ送らない。時刻は生成時のまま送る。
+async function cloudIsNewer(key, payload) {
+  const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(key)}&token=${encodeURIComponent(getPrivateToken())}`);
+  if (!res.ok) throw new Error('read ' + res.status);
+  const json = await res.json();
+  const cur = json.value ? (typeof json.value === 'string' ? JSON.parse(json.value) : json.value) : null;
+  return !!(cur && cur.text !== payload.text && (cur._ts || 0) > (payload._ts || 0));
+}
 async function putOutputOnce(payload, date) {
   try {
     const key = kvPrefix() + 'output_' + date;
+    if (await cloudIsNewer(key, payload)) return 'newer';
     const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(key)}&token=${encodeURIComponent(getPrivateToken())}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, _ts: Date.now() })
+      body: JSON.stringify({ text: payload.text, _ts: payload._ts || Date.now() })
     });
-    return res.ok;
-  } catch (e) { return false; }
+    return res.ok ? 'ok' : 'fail';
+  } catch (e) { return 'fail'; }
 }
 async function saveOutputWithRetry(payload, date, attempt = 0) {
   clearTimeout(_outputRetryTimer);
@@ -5122,7 +5133,13 @@ async function saveOutputWithRetry(payload, date, attempt = 0) {
   const cur = lsLoad('output', date);
   if (attempt > 0 && !(cur && cur.text === payload.text)) return;   // 端末側が別の戦略に変わった
   showSyncStatus('saving');
-  if (await putOutputOnce(payload, date)) {
+  const r = await putOutputOnce(payload, date);
+  if (r === 'newer') {
+    showSyncStatus('synced');
+    say('クラウドには、ほかの端末で後から作った翌日戦略があります。上書きしないため、この端末のものは送りませんでした（この端末には残っています）。', true);
+    return false;
+  }
+  if (r === 'ok') {
     showSyncStatus('synced');
     say(attempt > 0 ? 'クラウドへ送れました（送り直し' + attempt + '回目）。ほかの端末でも見られます。' : '');
     return true;
@@ -5156,16 +5173,17 @@ function summaryMsg(kind, t, bad) {
 }
 async function putSummaryOnce(kind, payload, dateKey) {
   try {
+    if (await cloudIsNewer(kvPrefix() + kind + '-summary_latest', payload)) return 'newer';   // board#585 条件9
     const keys = [dateKey, 'latest'].filter(Boolean);
     for (const k of keys) {
       const key = kvPrefix() + kind + '-summary_' + k;
       const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(key)}&token=${encodeURIComponent(getPrivateToken())}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
       });
-      if (!res.ok) return false;
+      if (!res.ok) return 'fail';
     }
-    return true;
-  } catch (e) { return false; }
+    return 'ok';
+  } catch (e) { return 'fail'; }
 }
 const _summaryRetryTimers = {};
 async function saveSummaryWithRetry(kind, payload, dateKey, attempt = 0) {
@@ -5174,7 +5192,13 @@ async function saveSummaryWithRetry(kind, payload, dateKey, attempt = 0) {
   if (attempt === 0) { try { localStorage.setItem(summaryLsKey(kind), JSON.stringify({ ...payload, dateKey })); } catch (e) {} }
   else { const cur = loadSummaryLocal(kind); if (!(cur && cur.text === payload.text)) return; }   // 端末側が別のものに変わった
   showSyncStatus('saving');
-  if (await putSummaryOnce(kind, payload, dateKey)) {
+  const r = await putSummaryOnce(kind, payload, dateKey);
+  if (r === 'newer') {
+    showSyncStatus('synced');
+    summaryMsg(kind, `クラウドには、ほかの端末で後から作った${label}サマリーがあります。上書きしないため、この端末のものは送りませんでした（この端末には残っています）。`, true);
+    return false;
+  }
+  if (r === 'ok') {
     showSyncStatus('synced');
     summaryMsg(kind, attempt > 0 ? `${label}サマリーをクラウドへ送れました（送り直し${attempt}回目）。ほかの端末でも見られます。` : '');
     return true;
@@ -5198,9 +5222,9 @@ async function sendSummaryToCloud(kind) {
   if (st.authFailed) { summaryMsg(kind, 'クラウドに入れませんでした（トークンを確認してください）。この端末のサマリーはそのまま残っています。', true); return; }
   if (!st.ok) { summaryMsg(kind, 'クラウドにつながりませんでした。この端末のサマリーはそのまま残っています。電波のある所でもう一度押してください。', true); return; }
   if (st.value && st.value.text === local.text) { summaryMsg(kind, 'クラウドにはもう同じサマリーがあります。ほかの端末で開き直すと出ます。'); return; }
-  if (st.value && (st.value._ts || 0) > (local._ts || 0)
-      && !confirm(`クラウドには、この端末より新しい${label}サマリーがあります。この端末のもので置き換えますか？`)) { summaryMsg(kind, '送りませんでした。'); return; }
-  const ok = await putSummaryOnce(kind, { text: local.text, generatedAt: local.generatedAt, _ts: local._ts || Date.now() }, local.dateKey);
+  const r = await putSummaryOnce(kind, { text: local.text, generatedAt: local.generatedAt, _ts: local._ts || Date.now() }, local.dateKey);
+  if (r === 'newer') { summaryMsg(kind, `クラウドには、この端末より新しい${label}サマリーがあります（ほかの端末で後から作ったもの）。上書きしないため、送りませんでした。`, true); return; }
+  const ok = r === 'ok';
   const back = await cloudLoadStatus(kind + '-summary', 'latest');
   summaryMsg(kind, ok && back.value && back.value.text === local.text
     ? '送りました。ほかの端末で開き直すか、画面に戻ると出ます。'
