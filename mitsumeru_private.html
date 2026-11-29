@@ -1609,6 +1609,8 @@
     <div class="loading-text" id="weekly-loading">週次データを分析中...</div>
     <div class="output-box" id="weekly-summary"></div>
     <button id="copy-weekly-btn" class="btn-secondary" onclick="copySummaryBox('weekly-summary','copy-weekly-btn')" style="margin-top:8px;display:none;">週次サマリーをコピー</button>
+    <button id="send-weekly-btn" class="btn-secondary" onclick="sendSummaryToCloud('weekly')" style="margin-top:8px;display:none;">☁️ この端末の週次サマリーを、ほかの端末へ送る</button>
+    <div id="send-weekly-msg" style="font-size:13px;margin-top:6px;"></div>
   </div>
 
   <div class="section">
@@ -1618,6 +1620,8 @@
     <div class="loading-text" id="monthly-loading">月次データを分析中...</div>
     <div class="output-box" id="monthly-summary"></div>
     <button id="copy-monthly-btn" class="btn-secondary" onclick="copySummaryBox('monthly-summary','copy-monthly-btn')" style="margin-top:8px;display:none;">月次サマリーをコピー</button>
+    <button id="send-monthly-btn" class="btn-secondary" onclick="sendSummaryToCloud('monthly')" style="margin-top:8px;display:none;">☁️ この端末の月次サマリーを、ほかの端末へ送る</button>
+    <div id="send-monthly-msg" style="font-size:13px;margin-top:6px;"></div>
   </div>
 </div>
 
@@ -2343,25 +2347,7 @@ window.addEventListener('DOMContentLoaded', async function() {
       // FP-0132是正（2026-08-09）：weekStart（閲覧日基準の7日前）はもう読み出しに使わない。
       // 生成日と閲覧日が同一暦日でないとキーが一致せず、翌日以降スマホで開くと
       // 永久に見つからない不具合があったため（FP-0009で特定）。'latest'固定キーへ変更。
-      const kvWeekly = await cloudLoad('weekly-summary', 'latest');
-      if (kvWeekly && kvWeekly.text) {
-        const wBox = document.getElementById('weekly-summary');
-        if (wBox && !wBox.classList.contains('visible')) {
-          wBox.textContent = kvWeekly.text; wBox.classList.add('visible');
-          document.getElementById('copy-weekly-btn').style.display = 'inline-block';
-        }
-      }
-      // FP-0191是正（2026-08-10）：weekly-summaryと同じ理由（FP-0009/FP-0132）。
-      // 生成した月と閲覧する月が異なるとmonthKeyが一致せず永久に見つからないため、
-      // 'latest'固定キーへ変更。
-      const kvMonthly = await cloudLoad('monthly-summary', 'latest');
-      if (kvMonthly && kvMonthly.text) {
-        const mBox = document.getElementById('monthly-summary');
-        if (mBox && !mBox.classList.contains('visible')) {
-          mBox.textContent = kvMonthly.text; mBox.classList.add('visible');
-          document.getElementById('copy-monthly-btn').style.display = 'inline-block';
-        }
-      }
+      await refreshSummariesFromCloud(true);   // board#585 条件8：手元とクラウドの新しい方を出す
     } catch (e) { /* 失敗しても再生成ボタンで通常通り使えるため無視してよい */ }
   })();
 
@@ -5151,6 +5137,91 @@ async function saveOutputWithRetry(payload, date, attempt = 0) {
   _outputRetryTimer = setTimeout(() => { saveOutputWithRetry(payload, date, attempt + 1); }, OUTPUT_RETRY_DELAYS[attempt]);
   return false;
 }
+// ===== board#585 完了条件8（2026-11-29）：週次・月次サマリーも翌日戦略と同じ3点 =====
+// 従来：①読み込みは開いた時だけ（しかも画面に何か出ていれば上書きしない）②保存は1回送るだけ
+// ③端末には残していなかった（送れないと、生成し直すしかない）。
+// 端末にも残す（mitsumeru_private_summary_<kind>）・画面に戻ったら新しい方を出す・失敗したら知らせて送り直す・送るボタン。
+const SUMMARY_KINDS = { weekly: '週次', monthly: '月次' };
+const summaryLsKey = kind => 'mitsumeru_private_summary_' + kind;
+function loadSummaryLocal(kind) { try { return JSON.parse(localStorage.getItem(summaryLsKey(kind)) || 'null'); } catch (e) { return null; } }
+function showSummary(kind, data) {
+  const box = document.getElementById(kind + '-summary');
+  if (!box || !data || !data.text) return;
+  box.textContent = data.text; box.classList.add('visible');
+  ['copy-', 'send-'].forEach(pf => { const b = document.getElementById(pf + kind + '-btn'); if (b) b.style.display = 'inline-block'; });
+}
+function summaryMsg(kind, t, bad) {
+  const m = document.getElementById('send-' + kind + '-msg');
+  if (m) { m.textContent = t; m.style.color = bad ? '#c0392b' : ''; }
+}
+async function putSummaryOnce(kind, payload, dateKey) {
+  try {
+    const keys = [dateKey, 'latest'].filter(Boolean);
+    for (const k of keys) {
+      const key = kvPrefix() + kind + '-summary_' + k;
+      const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(key)}&token=${encodeURIComponent(getPrivateToken())}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      if (!res.ok) return false;
+    }
+    return true;
+  } catch (e) { return false; }
+}
+const _summaryRetryTimers = {};
+async function saveSummaryWithRetry(kind, payload, dateKey, attempt = 0) {
+  clearTimeout(_summaryRetryTimers[kind]);
+  const label = SUMMARY_KINDS[kind];
+  if (attempt === 0) { try { localStorage.setItem(summaryLsKey(kind), JSON.stringify({ ...payload, dateKey })); } catch (e) {} }
+  else { const cur = loadSummaryLocal(kind); if (!(cur && cur.text === payload.text)) return; }   // 端末側が別のものに変わった
+  showSyncStatus('saving');
+  if (await putSummaryOnce(kind, payload, dateKey)) {
+    showSyncStatus('synced');
+    summaryMsg(kind, attempt > 0 ? `${label}サマリーをクラウドへ送れました（送り直し${attempt}回目）。ほかの端末でも見られます。` : '');
+    return true;
+  }
+  showSyncStatus(navigator.onLine ? 'failed' : 'offline');
+  if (attempt >= OUTPUT_RETRY_DELAYS.length) {
+    summaryMsg(kind, `⚠️ ${label}サマリーをクラウドへ送れていません（ほかの端末には出ません）。この端末には残っています。電波のある所で「☁️ この端末の${label}サマリーを、ほかの端末へ送る」を押してください。`, true);
+    return false;
+  }
+  const sec = OUTPUT_RETRY_DELAYS[attempt] / 1000;
+  summaryMsg(kind, `⚠️ ${label}サマリーをクラウドへ送れませんでした（ほかの端末にはまだ出ません）。この端末には残っています。${sec}秒後に自動で送り直します（${attempt + 1}/${OUTPUT_RETRY_DELAYS.length}回目）。`, true);
+  _summaryRetryTimers[kind] = setTimeout(() => { saveSummaryWithRetry(kind, payload, dateKey, attempt + 1); }, OUTPUT_RETRY_DELAYS[attempt]);
+  return false;
+}
+async function sendSummaryToCloud(kind) {
+  const label = SUMMARY_KINDS[kind];
+  const local = loadSummaryLocal(kind);
+  if (!local || !local.text) { summaryMsg(kind, `この端末には${label}サマリーが残っていません。`); return; }
+  summaryMsg(kind, 'クラウドを確かめています…');
+  const st = await cloudLoadStatus(kind + '-summary', 'latest');
+  if (st.authFailed) { summaryMsg(kind, 'クラウドに入れませんでした（トークンを確認してください）。この端末のサマリーはそのまま残っています。', true); return; }
+  if (!st.ok) { summaryMsg(kind, 'クラウドにつながりませんでした。この端末のサマリーはそのまま残っています。電波のある所でもう一度押してください。', true); return; }
+  if (st.value && st.value.text === local.text) { summaryMsg(kind, 'クラウドにはもう同じサマリーがあります。ほかの端末で開き直すと出ます。'); return; }
+  if (st.value && (st.value._ts || 0) > (local._ts || 0)
+      && !confirm(`クラウドには、この端末より新しい${label}サマリーがあります。この端末のもので置き換えますか？`)) { summaryMsg(kind, '送りませんでした。'); return; }
+  const ok = await putSummaryOnce(kind, { text: local.text, generatedAt: local.generatedAt, _ts: local._ts || Date.now() }, local.dateKey);
+  const back = await cloudLoadStatus(kind + '-summary', 'latest');
+  summaryMsg(kind, ok && back.value && back.value.text === local.text
+    ? '送りました。ほかの端末で開き直すか、画面に戻ると出ます。'
+    : '送れたか確かめられませんでした。この端末のサマリーはそのまま残っています。もう一度押してください。', !(ok && back.value && back.value.text === local.text));
+}
+let _summaryRefreshAt = 0;
+async function refreshSummariesFromCloud(force) {
+  if (!force && (document.hidden || Date.now() - _summaryRefreshAt < 30000)) return;
+  _summaryRefreshAt = Date.now();
+  for (const kind of Object.keys(SUMMARY_KINDS)) {
+    const local = loadSummaryLocal(kind);
+    const kv = await cloudLoad(kind + '-summary', 'latest');
+    const box = document.getElementById(kind + '-summary');
+    const best = newerOf(local, kv);
+    if (!best || !best.text) continue;
+    if (box && box.textContent !== best.text) showSummary(kind, best);
+    else if (box && box.classList.contains('visible')) showSummary(kind, best);   // ボタンを出すため
+  }
+}
+document.addEventListener('visibilitychange', () => { refreshSummariesFromCloud().catch(() => {}); });
+window.addEventListener('focus', () => { refreshSummariesFromCloud().catch(() => {}); });
 function showOutputCopyBtns() {
   const row = document.getElementById('output-copy-row');
   if (row) row.style.display = 'flex';
@@ -5458,10 +5529,10 @@ ${records.join('\n\n')}
       // 2026-08-04是正（柴山さん実害報告）：生成結果がKVへ一切保存されておらず、
       // PCで生成してもスマホで見れなかった。既存のcloudSaveの仕組みで週次サマリーを
       // 保存する（キーはstartDate、翌日戦略等と同じ型で日付付きキーを使う）。
-      cloudSave('weekly-summary', { text, generatedAt: `${startDate}〜${endDate}` }, startDate);
+      // board#585 条件8：端末にも残し、失敗したら知らせて送り直す（下の'latest'と合わせて saveSummaryWithRetry で送る）
+      saveSummaryWithRetry('weekly', { text, generatedAt: `${startDate}〜${endDate}`, _ts: Date.now() }, startDate);
       // FP-0132是正（2026-08-09）：日付キーは過去分の保存用に残す。読み出し側は閲覧日ではなく
       // この固定キー'latest'だけを見るので、生成日と閲覧日が異なっても必ず見つかる。
-      cloudSave('weekly-summary', { text, generatedAt: `${startDate}〜${endDate}` }, 'latest');
     },
     err  => { loading.style.display='none'; box.textContent='エラー：'+err; box.classList.add('visible'); }
   );
@@ -5554,11 +5625,11 @@ ${records.join('\n\n')}
       loading.style.display='none'; box.textContent=text; box.classList.add('visible'); document.getElementById('copy-monthly-btn').style.display='inline-block';
       // 2026-08-04\u662F\u6B63\uFF08\u67F4\u5C71\u3055\u3093\u5B9F\u5BB3\u5831\u544A\uFF09\uFF1A\u9031\u6B21\u30B5\u30DE\u30EA\u30FC\u3068\u540C\u69D8\u3001\u751F\u6210\u7D50\u679C\u304CKV\u3078\u4FDD\u5B58\u3055\u308C\u3066
       // \u304A\u3089\u305A\u30B9\u30DE\u30DB\u3067\u898B\u308C\u306A\u304B\u3063\u305F\u3002\u65E2\u5B58\u306EcloudSave\u3067\u4FDD\u5B58\u3059\u308B\uFF08\u30AD\u30FC\u306F\u5E74\u6708\uFF09\u3002
-      cloudSave('monthly-summary', { text, generatedAt: yearMonth }, monthKey);
+      // board#585 条件8：端末にも残し、失敗したら知らせて送り直す（'latest'と合わせて送る）
+      saveSummaryWithRetry('monthly', { text, generatedAt: yearMonth, _ts: Date.now() }, monthKey);
       // FP-0191\u662F\u6B63\uFF082026-08-10\uFF09\uFF1Amonth\u30AD\u30FC\u3060\u3051\u3060\u3068\u751F\u6210\u6708\u3068\u95B2\u89A7\u6708\u304C\u7570\u306A\u308B\u3068
       // \u898B\u3064\u304B\u3089\u306A\u3044\uFF08week\u3068\u540C\u578B\u306EFP-0009/FP-0132\uFF09\u3002'latest'\u56FA\u5B9A\u30AD\u30FC\u3078\u3082\u4FDD\u5B58\u3057\u3066\u3001
       // \u8AAD\u307F\u8FBC\u307F\u5074\uFF08'latest'\u3092\u898B\u308B\uFF09\u3068\u5BFE\u3067\u78BA\u5B9F\u306B\u898B\u3064\u304B\u308B\u3088\u3046\u306B\u3059\u308B\u3002
-      cloudSave('monthly-summary', { text, generatedAt: yearMonth }, 'latest');
     },
     err  => { loading.style.display='none'; box.textContent='\u30A8\u30E9\u30FC\uFF1A'+err; box.classList.add('visible'); }
   );
