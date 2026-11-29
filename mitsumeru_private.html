@@ -3384,6 +3384,44 @@ function jumpToToday() {
   if (bar) bar.style.display = 'none';
 }
 document.addEventListener('visibilitychange', checkDateRollover);
+// board#585（2026-11-29・柴山さん実機）：携帯で生成した翌日戦略が、開いたままのPCに反映されなかった。
+// クラウドからの読み込みはページを開いた時（DOMContentLoaded）と強制同期ボタンにしか無く、
+// タブを開いたまま画面に戻っても読み直していなかった（偽の置き場で再現済み）。
+// 画面に戻った時に翌日戦略・CSVだけを読み直し、クラウドの方が新しい時だけ表示を差し替える（書き込みはしない）。
+let _outputRefreshAt = 0;
+async function refreshOutputFromCloud() {
+  if (document.hidden) return;
+  if (Date.now() - _outputRefreshAt < 30000) return;   // 30秒に1回まで
+  _outputRefreshAt = Date.now();
+  const dateAtLoad = targetDate;
+  const [kvOutput, kvCalendar, kvDelay] = await Promise.all([
+    cloudLoad('output', dateAtLoad), cloudLoad('calendar', dateAtLoad), cloudLoad('delay', dateAtLoad)
+  ]);
+  if (dateAtLoad !== targetDate) return;
+  const lsOutput = lsLoad('output'), lsCalendar = lsLoad('calendar'), lsDelay = lsLoad('delay');
+  const bestOutput = newerOf(lsOutput, kvOutput);
+  if (bestOutput && bestOutput.text && bestOutput !== lsOutput) {
+    const mdBox = document.getElementById('output-markdown');
+    if (mdBox) { mdBox.textContent = bestOutput.text; mdBox.classList.add('visible'); showOutputCopyBtns(); }
+    localStorage.setItem(lsKey('output'), JSON.stringify(bestOutput));
+  }
+  const bestCalendar = newerOf(lsCalendar, kvCalendar);
+  if (bestCalendar && bestCalendar.csv && bestCalendar !== lsCalendar) {
+    calendarCSV = bestCalendar.csv;
+    const csvBox = document.getElementById('output-csv');
+    if (csvBox) { csvBox.textContent = calendarCSV; csvBox.classList.add('visible'); }
+    localStorage.setItem(lsKey('calendar'), JSON.stringify(bestCalendar));
+  }
+  const bestDelay = newerOf(lsDelay, kvDelay);
+  if (bestDelay && bestDelay.csv && bestDelay !== lsDelay) {
+    delayCSV = bestDelay.csv;
+    const dBox = document.getElementById('output-delay-csv');
+    if (dBox) { dBox.textContent = delayCSV; dBox.classList.add('visible'); }
+    localStorage.setItem(lsKey('delay'), JSON.stringify(bestDelay));
+  }
+}
+document.addEventListener('visibilitychange', () => { refreshOutputFromCloud().catch(() => {}); });
+window.addEventListener('focus', () => { refreshOutputFromCloud().catch(() => {}); });
 window.addEventListener('focus', checkDateRollover);
 setInterval(checkDateRollover, 60000);
 // 2026-08-26是正（柴山さん2回目の実害報告・朝タブ/夜タブに前日の内容が残る）：
