@@ -2974,7 +2974,7 @@ function oldestDateIn(text) {
   let m;
   while ((m = withYear.exec(src))) take(+m[1], +m[2], +m[3]);
   const noYear = src.replace(withYear, ' ');
-  const md = /(?<![\d\/])(\d{1,2})(?:\/|月)(\d{1,2})(?![\d\/])/g;
+  const md = /(?<![\d\/])(\d{1,2})(?:\/|月)(\d{1,2})(?![\d\/])(?!\s*(?:回|件|人|名|個|本|枚|点|割|日分|ページ|問|社|台|時間|分|秒|%|％))/g;   // 「3/5回目」等の分数は拾わない（board#574 追加①）
   while ((m = md.exec(noYear))) {
     const mo = +m[1], d = +m[2];
     if (mo < 1 || mo > 12) continue;
@@ -2989,7 +2989,8 @@ function formatWeekdayTableBlock(materialText) {
   const d = new Date(); d.setHours(0, 0, 0, 0);
   const end = new Date(d); end.setDate(end.getDate() + 42);
   const oldest = oldestDateIn(materialText);
-  if (oldest && oldest < d) d.setTime(oldest.getTime());
+  const floor = new Date(d); floor.setDate(floor.getDate() - 120);   // 始まりは最大でも今日の120日前まで（board#574 追加②）
+  if (oldest && oldest < d) d.setTime(Math.max(oldest.getTime(), floor.getTime()));
   const startStr = localDateStr(d);
   while (d <= end) {
     rows.push(`${localDateStr(d)}（${'日月火水木金土'[d.getDay()]}）`);
