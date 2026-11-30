@@ -2958,15 +2958,44 @@ function formatDashboardBlock(dash, premise) {
 // 今日から6週間の日付と曜日を画面側で計算して渡し、曜日はこの表からだけ付けさせる。
 // board#574 再提出（2026-11-30・設計判断②）：週次・月次の記録は過去の日付なので、表を6週間前〜6週間後に広げる。
 function weekdayOf(dateStr) { const [y, m, dd] = dateStr.split('-').map(Number); return '日月火水木金土'[new Date(y, m - 1, dd).getDay()]; }
-function formatWeekdayTableBlock() {
+// board#574 再々提出（2026-11-30・設計）：表の始まりを「指示に渡す材料の中でいちばん古い日付」にする（終わりは6週間後）。
+// 材料の文から「2026-10-01」「2026/10/1」「10/1」「10月1日」の形の日付を拾う（年の無いものは、今年として6週間後より先なら前年）。
+function oldestDateIn(text) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const limit = new Date(today); limit.setDate(limit.getDate() + 42);
+  let oldest = null;
+  const take = (y, m, d) => {
+    const dt = new Date(y, m - 1, d);
+    if (isNaN(dt) || dt.getMonth() !== m - 1 || dt.getDate() !== d) return;   // 実在しない日付は捨てる
+    if (!oldest || dt < oldest) oldest = dt;
+  };
+  const src = String(text || '');
+  const withYear = /(20\d{2})[-\/年](\d{1,2})[-\/月](\d{1,2})/g;
+  let m;
+  while ((m = withYear.exec(src))) take(+m[1], +m[2], +m[3]);
+  const noYear = src.replace(withYear, ' ');
+  const md = /(?<![\d\/])(\d{1,2})(?:\/|月)(\d{1,2})(?![\d\/])/g;
+  while ((m = md.exec(noYear))) {
+    const mo = +m[1], d = +m[2];
+    if (mo < 1 || mo > 12) continue;
+    let y = today.getFullYear();
+    if (new Date(y, mo - 1, d) > limit) y -= 1;
+    take(y, mo, d);
+  }
+  return oldest;
+}
+function formatWeekdayTableBlock(materialText) {
   const rows = [];
-  const d = new Date();
-  d.setDate(d.getDate() - 42);
-  for (let i = 0; i < 85; i++) {
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  const end = new Date(d); end.setDate(end.getDate() + 42);
+  const oldest = oldestDateIn(materialText);
+  if (oldest && oldest < d) d.setTime(oldest.getTime());
+  const startStr = localDateStr(d);
+  while (d <= end) {
     rows.push(`${localDateStr(d)}（${'日月火水木金土'[d.getDay()]}）`);
     d.setDate(d.getDate() + 1);
   }
-  return `\n【日付と曜日の表（6週間前〜6週間後・画面で計算済み）】\n${rows.join('、')}\n**日付に曜日を付ける時は、必ずこの表を使うこと。表に無い日付には曜日を付けないこと。**\n`;
+  return `\n【日付と曜日の表（${startStr}〜6週間後・材料の中でいちばん古い日付から・画面で計算済み）】\n${rows.join('、')}\n**日付に曜日を付ける時は、必ずこの表を使うこと。表に無い日付には曜日を付けないこと。**\n`;
 }
 const SUMMARY_TASK_STATUS_RULE = '- ダッシュボード・日次記録で済んだ用事は「済み」、要らなくなった用事は「（理由）により終了」と書くこと。消さないこと。予定の日時はダッシュボードを正とすること（board#574）';
 // board#574 再提出（設計判断①）：前提ファイルを渡さない月次用。「上の前提より新しい」の一文を入れない。
@@ -5540,7 +5569,7 @@ ${closeStatsText}
 - 原因・理由づけ（〜だから、〜が影響した）は、記録に書かれている場合だけ書くこと。書かれていない因果は断定せず、「〜かもしれません」と推測であることを明記するか書かない。記録に出てこない語で状態を説明しないこと
 - 「思考メモ」に書かれた見立て・評価は柴山さん自身のものです。「柴山さんのメモでは」と出どころを添えて書き、参謀の判断として事実のように書き切らないこと
 ${SUMMARY_TASK_STATUS_RULE}
-${formatWeekdayTableBlock()}${weeklyPremiseBlock}${(weeklyPremise && weeklyPremise.text) ? formatDashboardBlock(weeklyDashboard, weeklyPremise) : formatDashboardBlockNoPremise(weeklyDashboard)}
+${formatWeekdayTableBlock([weeklyPremise && weeklyPremise.text, weeklyDashboard && weeklyDashboard.text, records.join('\n')].join('\n'))}${weeklyPremiseBlock}${(weeklyPremise && weeklyPremise.text) ? formatDashboardBlock(weeklyDashboard, weeklyPremise) : formatDashboardBlockNoPremise(weeklyDashboard)}
 ${records.join('\n\n')}
 
 以下の形式で出力してください：
@@ -5642,7 +5671,7 @@ async function generateMonthlySummary() {
 \u6587\u4F53\uFF1A\u786C\u3044\u5206\u6790\u30EC\u30DD\u30FC\u30C8\u7684\u306A\u8A00\u3044\u56DE\u3057\u306F\u907F\u3051\u3001\u53E3\u8A9E\u7684\u3067\u67D4\u3089\u304B\u3044\u8A00\u3044\u65B9\u306B\u3059\u308B\u3053\u3068\u3002
 HP/MP\u306E\u63A8\u79FB\u306F\u300E\u591C\u306E\u7DE0\u3081\u5F8C\u300F\u306E\u5024\u3067\u8A55\u4FA1\u3059\u308B\u3002\u300E\u591C\u672A\u7DE0\u3081\u300F\u306E\u65E5\u306F\u63A8\u79FB\u306E\u8A55\u4FA1\u306B\u4F7F\u308F\u305A\u3001\u65E5\u6570\u3060\u3051\u66F8\u304F\u3002\u300E\u671D\u306E\u7533\u544A\u300F\u306F\u53C2\u8003\u306B\u3068\u3069\u3081\u3001\u63A8\u79FB\u306E\u6839\u62E0\u306B\u3057\u306A\u3044\u3002
 ${SUMMARY_TASK_STATUS_RULE}
-${formatWeekdayTableBlock()}${formatDashboardBlockNoPremise(monthlyDashboard)}
+${formatWeekdayTableBlock([monthlyDashboard && monthlyDashboard.text, records.join('\n')].join('\n'))}${formatDashboardBlockNoPremise(monthlyDashboard)}
 ${records.join('\n\n')}
 
 \u4EE5\u4E0B\u306E\u5F62\u5F0F\u3067\u51FA\u529B\u3057\u3066\u304F\u3060\u3055\u3044\uFF1A
