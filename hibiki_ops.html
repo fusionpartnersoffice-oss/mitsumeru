@@ -312,6 +312,7 @@ function deleteFacility(id, e) {
   setIndex(getIndex().filter(x => x.id !== id));
   addOpsTombstone(id);
   renderFacilityList();
+  autoPushOps();   // board#590：消した印をクラウドへ送る（合言葉がある端末だけ・autoPushOps側で判定）
 }
 
 // ═══════════════════════════════════════════════
@@ -1049,8 +1050,8 @@ async function pushOpsCore(confirmFn, edited) {
   }
   const local = localOpsDoc();
   if (confirmFn && !confirmFn(cloud, local)) return null;
-  const merged = mergeOpsDocs({ facilities: cloud.facilities || [], deleted: [] }, { facilities: local.facilities, deleted: [] });
-  merged.deleted = cloud.deleted || [];
+  // board#590：端末の消した印もクラウドの消した印と合わせて送る（新しい方を採る）。消した後に更新されていない施設は外れる。
+  const merged = mergeOpsDocs({ facilities: cloud.facilities || [], deleted: cloud.deleted || [] }, { facilities: local.facilities, deleted: local.deleted || [] });
   // 標準書は1件ずつ新しい方を採る（読み込みと同じ比べ方）。クラウドにだけある標準書は落とさない（2026-11-21・変えること9）
   const cloudById = new Map((cloud.facilities || []).filter(f => f && f.id).map(f => [f.id, f]));
   const localById = new Map(local.facilities.map(f => [f.id, f]));
@@ -1191,12 +1192,22 @@ function applyStdMerge(localF, plan) {
 
 async function pullOpsCore(confirmFn) {
   const cloud = (await opsFetch('GET')).value || { facilities: [] };
-  const idx = getIndex();
+  let idx = getIndex();
+  // board#590：端末とクラウドの消した印を合わせ、消した後に更新されていない施設は足さない・端末からも外す
+  const tombs = {};
+  [...getOpsDeleted(), ...(cloud.deleted || [])].forEach(t => {
+    if (t && t.id && (!tombs[t.id] || String(t.deletedAt) > String(tombs[t.id].deletedAt))) tombs[t.id] = t;
+  });
+  const isDead = f => !!(tombs[f.id] && !(opsFacTime(f) > String(tombs[f.id].deletedAt)));
+  const facDels = idx.filter(x => { const lf = loadFacilityById(x.id); return lf && isDead(lf); }).map(x => x.id);
+  const tombsChangedFac = JSON.stringify(Object.values(tombs).sort((x, y) => (x.id < y.id ? -1 : 1))) !== JSON.stringify(getOpsDeleted().slice().sort((x, y) => (x.id < y.id ? -1 : 1)));
   const have = new Set(idx.map(x => x.id));
   const newFacs = [], merges = [];
   let nUpd = 0, nAdd = 0, nDel = 0;
   (cloud.facilities || []).forEach(f => {
     if (!f || !f.id) return;
+    if (isDead(f)) return;
+    if (facDels.includes(f.id)) return;
     if (!have.has(f.id)) { newFacs.push(f); return; }
     const lf = loadFacilityById(f.id);
     if (!lf) return;
@@ -1207,9 +1218,15 @@ async function pullOpsCore(confirmFn) {
   });
   try { localStorage.setItem(OPS_LAST_PULL_KEY, new Date().toISOString()); } catch (e) {}
   renderOpsSyncTimes(); renderOpsAutoTimes();
-  const counts = { newFacs: newFacs.length, nUpd, nAdd, nDel };
-  if (!newFacs.length && !merges.length) return { counts, applied: false, dup: dupFacilityNames() };
+  const counts = { newFacs: newFacs.length, nUpd, nAdd, nDel, facDel: facDels.length };
+  if (!newFacs.length && !merges.length && !facDels.length) {
+    if (tombsChangedFac) setOpsDeleted(Object.values(tombs));   // 印だけ受け取る（表示は変わらない）
+    return { counts, applied: false, dup: dupFacilityNames() };
+  }
   if (confirmFn && !confirmFn(counts)) return { counts, applied: false, cancelled: true };
+  facDels.forEach(id => { localStorage.removeItem(STORE_PREFIX_OPS + id); if (currentFacility && currentFacility.id === id) goList(); });
+  idx = idx.filter(x => !facDels.includes(x.id));
+  setOpsDeleted(Object.values(tombs));
   newFacs.forEach(f => {
     const c = JSON.parse(JSON.stringify(f));
     ((c.modules && c.modules.standards) || []).forEach(s => { s.personRefs = []; });
@@ -1232,10 +1249,10 @@ async function pullOpsFromCloud() {
   opsSyncRunning = true;
   try {
     setOpsStatus('クラウドから読み込んでいます…');
-    const r = await pullOpsCore(c => confirm(`クラウドから読み込みます。\n・この端末に無い施設：${c.newFacs}件を足す\n・この端末にある施設の標準書：更新${c.nUpd}件・追加${c.nAdd}件・別の端末で消したもの${c.nDel}件を消す\n\nこの端末にだけある標準書・この端末の方が新しい標準書は消さず、戻しません。よろしいですか？`));
+    const r = await pullOpsCore(c => confirm(`クラウドから読み込みます。\n・この端末に無い施設：${c.newFacs}件を足す\n・別の端末で削除した施設：${c.facDel}件をこの端末からも外す\n・この端末にある施設の標準書：更新${c.nUpd}件・追加${c.nAdd}件・別の端末で消したもの${c.nDel}件を消す\n\nこの端末にだけある標準書・この端末の方が新しい標準書は消さず、戻しません。よろしいですか？`));
     if (r.cancelled) setOpsStatus('読み込みをやめました（この端末はそのままです）');
     else if (!r.applied) setOpsStatus('クラウドに新しいものはありませんでした（この端末はそのままです）');
-    else setOpsStatus(`クラウドから読み込みました：施設${r.counts.newFacs}件を追加・標準書を更新${r.counts.nUpd}件・追加${r.counts.nAdd}件・消す${r.counts.nDel}件（端末にだけある標準書は消していません）`);
+    else setOpsStatus(`クラウドから読み込みました：施設${r.counts.newFacs}件を追加・削除された施設${r.counts.facDel}件を外す・標準書を更新${r.counts.nUpd}件・追加${r.counts.nAdd}件・消す${r.counts.nDel}件（端末にだけある標準書は消していません）`);
     if (!r.cancelled) { const el = document.getElementById('opsSyncStatus'); if (el && r.dup && r.dup.length) el.textContent += dupFacilityNote(r.dup); }
   } catch (e) {
     setOpsStatus('クラウドから読み込めませんでした。（' + e.message + '）');
@@ -1252,8 +1269,8 @@ async function autoPullOps() {
   opsSyncRunning = true;
   try {
     const r = await pullOpsCore(null);
-    const c = r.counts, n = c.nUpd + c.nAdd + c.nDel;
-    setOpsStatus((r.applied ? `${n}件を新しくしました（施設の追加${c.newFacs}件・更新${c.nUpd}件・追加${c.nAdd}件・消す${c.nDel}件）` : '最新です（クラウドに新しいものはありませんでした）') + dupFacilityNote(r.dup));
+    const c = r.counts, n = c.nUpd + c.nAdd + c.nDel + c.newFacs + c.facDel;
+    setOpsStatus((r.applied ? `${n}件を新しくしました（施設の追加${c.newFacs}件・施設を外す${c.facDel}件・更新${c.nUpd}件・追加${c.nAdd}件・消す${c.nDel}件）` : '最新です（クラウドに新しいものはありませんでした）') + dupFacilityNote(r.dup));
   } catch (e) {
     setOpsStatus('自動で読み込めませんでした。（' + e.message + '）');
   } finally {
