@@ -326,6 +326,20 @@ function renderOpsSyncTimes() {
   try { pull = localStorage.getItem(OPS_LAST_PULL_KEY) || ''; push = localStorage.getItem(OPS_LAST_PUSH_KEY) || ''; } catch (e) {}
   el.innerHTML = `この端末で最後にクラウドから読み込んだ時刻：<b>${pull ? esc(fmtDateTime(pull)) : 'まだ読み込んでいません'}</b><br>この端末から最後にクラウドへ保存した時刻：<b>${push ? esc(fmtDateTime(push)) : 'まだ保存していません'}</b>`;
 }
+// board#589（2026-12-01）：同じ名前の施設が別IDで2つ並ぶ時、どちらを使っているか見分けられるよう件数を出す
+function facStdCount(id) {
+  const fd = loadFacilityById(id);
+  return (fd && fd.modules && Array.isArray(fd.modules.standards)) ? fd.modules.standards.length : 0;
+}
+// 端末の施設一覧で、同じ名前（前後の空白は無視）が2つ以上ある名前を返す
+function dupFacilityNames() {
+  const seen = {}, dup = [];
+  getIndex().forEach(x => { const n = String(x.name || '').trim(); if (!n) return; seen[n] = (seen[n] || 0) + 1; if (seen[n] === 2) dup.push(n); });
+  return dup;
+}
+function dupFacilityNote(dup) {
+  return dup && dup.length ? ` ⚠️ 同じ名前の施設が2つあります：${dup.join('、')}（標準書の件数を見て、使わない方を削除してください）` : '';
+}
 function renderFacilityList() {
   renderOpsSyncTimes();
   const grid = document.getElementById('facilityGrid');
@@ -338,6 +352,7 @@ function renderFacilityList() {
     <div class="facility-card" onclick="openFacility('${f.id}')">
       <div class="fc-name">${esc(f.name)}</div>
       <div class="fc-date">${f.updatedAt ? '更新: ' + fmtDate(f.updatedAt) : '未保存'}</div>
+      <div class="fc-date">標準書 ${facStdCount(f.id)}件</div>
       <div style="margin-top:8px;">
         <button style="font-size:.65rem;background:none;border:1px solid var(--danger);color:var(--danger);border-radius:4px;padding:2px 7px;cursor:pointer;" onclick="deleteFacility('${f.id}',event)">削除</button>
       </div>
@@ -1193,7 +1208,7 @@ async function pullOpsCore(confirmFn) {
   try { localStorage.setItem(OPS_LAST_PULL_KEY, new Date().toISOString()); } catch (e) {}
   renderOpsSyncTimes(); renderOpsAutoTimes();
   const counts = { newFacs: newFacs.length, nUpd, nAdd, nDel };
-  if (!newFacs.length && !merges.length) return { counts, applied: false };
+  if (!newFacs.length && !merges.length) return { counts, applied: false, dup: dupFacilityNames() };
   if (confirmFn && !confirmFn(counts)) return { counts, applied: false, cancelled: true };
   newFacs.forEach(f => {
     const c = JSON.parse(JSON.stringify(f));
@@ -1208,7 +1223,7 @@ async function pullOpsCore(confirmFn) {
     if (currentFacility && currentFacility.id === lf.id) currentFacility = lf;
   });
   if (currentFacility) renderStandards(); else renderFacilityList();
-  return { counts, applied: true };
+  return { counts, applied: true, dup: dupFacilityNames() };   // board#589：自動で消さない・まとめない、知らせるだけ
 }
 
 async function pullOpsFromCloud() {
@@ -1221,6 +1236,7 @@ async function pullOpsFromCloud() {
     if (r.cancelled) setOpsStatus('読み込みをやめました（この端末はそのままです）');
     else if (!r.applied) setOpsStatus('クラウドに新しいものはありませんでした（この端末はそのままです）');
     else setOpsStatus(`クラウドから読み込みました：施設${r.counts.newFacs}件を追加・標準書を更新${r.counts.nUpd}件・追加${r.counts.nAdd}件・消す${r.counts.nDel}件（端末にだけある標準書は消していません）`);
+    if (!r.cancelled) { const el = document.getElementById('opsSyncStatus'); if (el && r.dup && r.dup.length) el.textContent += dupFacilityNote(r.dup); }
   } catch (e) {
     setOpsStatus('クラウドから読み込めませんでした。（' + e.message + '）');
   } finally {
@@ -1237,7 +1253,7 @@ async function autoPullOps() {
   try {
     const r = await pullOpsCore(null);
     const c = r.counts, n = c.nUpd + c.nAdd + c.nDel;
-    setOpsStatus(r.applied ? `${n}件を新しくしました（施設の追加${c.newFacs}件・更新${c.nUpd}件・追加${c.nAdd}件・消す${c.nDel}件）` : '最新です（クラウドに新しいものはありませんでした）');
+    setOpsStatus((r.applied ? `${n}件を新しくしました（施設の追加${c.newFacs}件・更新${c.nUpd}件・追加${c.nAdd}件・消す${c.nDel}件）` : '最新です（クラウドに新しいものはありませんでした）') + dupFacilityNote(r.dup));
   } catch (e) {
     setOpsStatus('自動で読み込めませんでした。（' + e.message + '）');
   } finally {
