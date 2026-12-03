@@ -121,6 +121,13 @@ select option{background:var(--card);}
 .tri-btn.red.active{background:rgba(239,83,80,.25);border-color:var(--danger);color:#ef9a9a;}
 .tri-btn.blue.active{background:rgba(100,181,246,.25);border-color:#64b5f6;color:#90caf9;}
 .tri-btn.none.active{background:rgba(255,255,255,.08);border-color:var(--sub);color:var(--text);}
+/* board#593：該当なし（書く必要がない欄）。リスク／強みの印とは別の意味 */
+.icf-count{font-size:.75rem;color:var(--sub);margin-bottom:8px;overflow-wrap:anywhere;}
+.na-btn{display:block;width:100%;box-sizing:border-box;margin-top:4px;background:none;border:1px dashed var(--border);border-radius:5px;color:var(--sub);font-size:.68rem;padding:3px;cursor:pointer;font-family:inherit;}
+.na-btn.active{background:rgba(255,255,255,.08);border-style:solid;border-color:var(--sub);color:var(--text);}
+.icf-cell.na{border-style:dashed;}
+.icf-cell.na textarea{color:var(--sub);text-align:center;}
+.icf-cell.na .tri-btn{opacity:.35;cursor:not-allowed;}
 
 /* ── 保存ボタン ── */
 .save-btn{background:var(--accent);color:#1a0029;border:none;border-radius:var(--radius);padding:11px 28px;font-size:.88rem;font-weight:700;cursor:pointer;font-family:inherit;margin-top:8px;}
@@ -1023,21 +1030,33 @@ function renderIcf() {
   if (!currentData) return;
   const icf = currentData.modules.icf || {};
   const container = document.getElementById('icfMatrix');
-  container.innerHTML = '';
+  container.innerHTML = '<div class="icf-count" id="icfCount"></div>';   // board#593：表の上に「書いた／該当なし／まだ書いていない」
   ICF_DOMAINS.forEach(dom => {
     const domData = icf[dom.id] || {};
     const cellsHtml = dom.cells.map((cellLabel, ci) => {
       const key = `c${ci}`;
       const cd = domData[key] || { text: '', tri: 'none' };
       const tid = `icf_${dom.id}_${key}`;
+      // board#593：na:true の欄は「—」を見せて入力できなくする。前に書いていた文字は data-keep に預けて消さない
+      if (cd.na) return `<div class="icf-cell na" id="cell_${dom.id}_${key}">
+        <div class="icf-cell-label">${esc(cellLabel)}</div>
+        <textarea id="${tid}" placeholder="気づき・状況を記入..." readonly data-keep="${esc(cd.text)}" oninput="updateIcfCount()">—</textarea>
+        <div class="icf-tri">
+          <button class="tri-btn red" disabled onclick="setTri('${dom.id}','${key}','red',this)">🔴 リスク</button>
+          <button class="tri-btn blue" disabled onclick="setTri('${dom.id}','${key}','blue',this)">🔵 強み</button>
+          <button class="tri-btn none active" disabled onclick="setTri('${dom.id}','${key}','none',this)">⬜ なし</button>
+        </div>
+        <button class="na-btn active" onclick="toggleNa('${dom.id}','${key}',this)">➖ 該当なし</button>
+      </div>`;
       return `<div class="icf-cell ${cd.tri !== 'none' ? cd.tri : ''}" id="cell_${dom.id}_${key}">
         <div class="icf-cell-label">${esc(cellLabel)}</div>
-        <textarea id="${tid}" placeholder="気づき・状況を記入...">${esc(cd.text)}</textarea>
+        <textarea id="${tid}" placeholder="気づき・状況を記入..." oninput="updateIcfCount()">${esc(cd.text)}</textarea>
         <div class="icf-tri">
           <button class="tri-btn red ${cd.tri==='red'?'active':''}" onclick="setTri('${dom.id}','${key}','red',this)">🔴 リスク</button>
           <button class="tri-btn blue ${cd.tri==='blue'?'active':''}" onclick="setTri('${dom.id}','${key}','blue',this)">🔵 強み</button>
           <button class="tri-btn none ${cd.tri==='none'||!cd.tri?'active':''}" onclick="setTri('${dom.id}','${key}','none',this)">⬜ なし</button>
         </div>
+        <button class="na-btn" onclick="toggleNa('${dom.id}','${key}',this)">➖ 該当なし</button>
       </div>`;
     }).join('');
     container.innerHTML += `
@@ -1049,10 +1068,49 @@ function renderIcf() {
         <div class="icf-cells">${cellsHtml}</div>
       </div>`;
   });
+  updateIcfCount();
+}
+
+// board#593：欄を3つの状態で数える（書いた＝文字がある／該当なし＝na／まだ書いていない＝どちらでもない）
+function updateIcfCount() {
+  const box = document.getElementById('icfCount');
+  if (!box) return;
+  let wrote = 0, na = 0, empty = 0;
+  document.querySelectorAll('#icfMatrix .icf-cell').forEach(cell => {
+    if (cell.classList.contains('na')) na++;
+    else if ((cell.querySelector('textarea')?.value || '').trim()) wrote++;
+    else empty++;
+  });
+  box.textContent = `書いた ${wrote}欄／該当なし ${na}欄／まだ書いていない ${empty}欄`;
+}
+
+// board#593：「➖ 該当なし」の切り替え。もう一度押すと戻り、前に書いていた文字も戻る
+function toggleNa(domId, key, btn) {
+  const cell = document.getElementById(`cell_${domId}_${key}`);
+  const ta = document.getElementById(`icf_${domId}_${key}`);
+  const triBtns = cell.querySelectorAll('.tri-btn');
+  if (!cell.classList.contains('na')) {
+    ta.dataset.keep = ta.value;
+    ta.value = '—';
+    ta.readOnly = true;
+    cell.classList.add('na');
+    cell.classList.remove('red','blue');
+    triBtns.forEach(b => { b.classList.toggle('active', b.classList.contains('none')); b.disabled = true; });
+    btn.classList.add('active');
+  } else {
+    ta.value = ta.dataset.keep || '';
+    delete ta.dataset.keep;
+    ta.readOnly = false;
+    cell.classList.remove('na');
+    triBtns.forEach(b => { b.disabled = false; });
+    btn.classList.remove('active');
+  }
+  updateIcfCount();
 }
 
 function setTri(domId, key, tri, btn) {
   const cell = document.getElementById(`cell_${domId}_${key}`);
+  if (cell.classList.contains('na')) return;   // board#593：該当なしの欄には印を付けない
   cell.classList.remove('red','blue');
   if (tri !== 'none') cell.classList.add(tri);
   btn.closest('.icf-tri').querySelectorAll('.tri-btn').forEach(b => b.classList.remove('active'));
@@ -1068,10 +1126,12 @@ function saveIcf() {
       const key = `c${ci}`;
       const ta = document.getElementById(`icf_${dom.id}_${key}`);
       const activeBtn = document.querySelector(`#cell_${dom.id}_${key} .tri-btn.active`);
+      const isNa = !!document.getElementById(`cell_${dom.id}_${key}`)?.classList.contains('na');   // board#593
       icf[dom.id][key] = {
-        text: ta ? ta.value.trim() : '',
-        tri: activeBtn ? (activeBtn.classList.contains('red') ? 'red' : activeBtn.classList.contains('blue') ? 'blue' : 'none') : 'none',
+        text: ta ? (isNa ? (ta.dataset.keep || '') : ta.value).trim() : '',
+        tri: isNa ? 'none' : activeBtn ? (activeBtn.classList.contains('red') ? 'red' : activeBtn.classList.contains('blue') ? 'blue' : 'none') : 'none',
       };
+      if (isNa) icf[dom.id][key].na = true;
     });
   });
   currentData.modules.icf = icf;
@@ -1351,20 +1411,25 @@ function buildOutputHtml(data) {
 
   // ICF
   const icf = data.modules.icf || {};
-  const hasIcf = ICF_DOMAINS.some(dom => dom.cells.some((_,ci) => (icf[dom.id]||{})[`c${ci}`]?.text));
+  const hasIcf = ICF_DOMAINS.some(dom => dom.cells.some((_,ci) => { const c = (icf[dom.id]||{})[`c${ci}`]; return c?.text || c?.na; }));   // board#593：該当なしだけの時も出す
   if (hasIcf) {
     html += `<div class="ps-section"><div class="ps-section-title">■ ICFアセスメント</div>`;
+    let icfEmpty = 0;   // board#593：まだ書いていない欄の数
     ICF_DOMAINS.forEach(dom => {
       const domData = icf[dom.id] || {};
-      const filled = dom.cells.map((label,ci) => ({ label, ...(domData[`c${ci}`]||{text:'',tri:'none'}) })).filter(c=>c.text);
+      const all = dom.cells.map((label,ci) => ({ label, ...(domData[`c${ci}`]||{text:'',tri:'none'}) }));
+      icfEmpty += all.filter(c => !c.na && !c.text).length;
+      const filled = all.filter(c => c.text || c.na);
       if (!filled.length) return;
       html += `<div style="margin-bottom:8px;"><strong style="font-size:.75rem;">${dom.icon} ${esc(dom.label)}</strong><table class="ps-attr-table" style="margin-top:4px;">`;
       filled.forEach(c => {
+        if (c.na) { html += `<tr><td style="width:130px;">${esc(c.label)}</td><td>—（該当なし）</td></tr>`; return; }
         const badge = c.tri==='red'?'<span style="color:#c62828;font-weight:700;">🔴</span>':c.tri==='blue'?'<span style="color:#1565c0;font-weight:700;">🔵</span>':'';
         html += `<tr><td style="width:130px;">${esc(c.label)}</td><td>${badge} ${esc(c.text)}</td></tr>`;
       });
       html += `</table></div>`;
     });
+    if (icfEmpty > 0) html += `<div style="font-size:.75rem;margin-top:4px;">まだ書いていない：${icfEmpty}欄</div>`;
     html += `</div>`;
   } else {
     html += `<div class="ps-section"><div class="ps-section-title">■ ICFアセスメント</div><div class="ps-placeholder">未入力（「ICF」タブから入力してください）</div></div>`;
