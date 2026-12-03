@@ -3380,17 +3380,28 @@ async function _changeTargetDateImpl(newDate) {
   renderMemos(); calcAutoCount();
 
   // 新しい日付のデータをKV優先で読み込む
-  const [kvM, kvE, kvMm] = await Promise.all([
-    cloudLoad('morning', newDate), cloudLoad('evening', newDate), cloudLoad('memos', newDate)
+  const [kvM, kvE, kvMm, kvO] = await Promise.all([
+    cloudLoad('morning', newDate), cloudLoad('evening', newDate), cloudLoad('memos', newDate),
+    cloudLoad('output', newDate)   // board#585続き：切り替えた日の翌日戦略も読み直す
   ]);
   const lsM = lsLoad('morning', newDate), lsE = lsLoad('evening', newDate), lsMm = lsLoad('memos', newDate);
   applyMorningData(newerOf(lsM, kvM));
   applyEveningData(newerOf(lsE, kvE));
   // #554：メモは_tsの新しい方をまるごと採らず、idごとに合流する
   if (lsMm || kvMm) applyMemosData(mergeMemoPayloads(lsMm, kvMm));
-  // board#585：切り替えた日の翌日戦略が無ければ、前の夜の分を見出し付きで出す
+  // board#585続き（2026-12-03・設計発注）：切り替えた日の翌日戦略（端末とクラウドの新しい方）を欄に出す。
+  // 以前は欄を読み直さず、前の日の表示が残っていた。無ければ前の夜の分を見出し付きで出す（書き写さない）
   hidePrevDayOutputNote();
-  showPrevDayOutputIfNone().catch(() => {});
+  const bestO = newerOf(lsLoad('output', newDate), kvO);
+  const mdBox = document.getElementById('output-markdown');
+  if (bestO && bestO.text) {
+    if (mdBox) { mdBox.textContent = bestO.text; mdBox.classList.add('visible'); showOutputCopyBtns(); }
+  } else if (mdBox) {
+    // 切り替えた日の分が無い時は、別の日の戦略を見出し無しで残さない（前の夜の分があれば次の行で出る）
+    mdBox.textContent = ''; mdBox.classList.remove('visible');
+    const row = document.getElementById('output-copy-row'); if (row) row.style.display = 'none';
+  }
+  showPrevDayOutputIfNone(kvO).catch(() => {});
 }
 
 function setDates() {
