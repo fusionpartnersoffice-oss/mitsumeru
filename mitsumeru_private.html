@@ -1577,6 +1577,7 @@
     <div class="section-title">① 今日のまとめと明日への言葉</div>
     <button class="btn-primary" onclick="generateEvening()" style="margin-bottom:12px;">翌日戦略を生成する</button>
     <div class="loading-text" id="output-loading">Claude が分析中です...</div>
+    <div id="output-prev-note" style="display:none;font-size:13px;font-weight:bold;color:var(--text2);margin-bottom:6px;"></div>
     <div class="output-box" id="output-markdown"></div>
     <div id="output-copy-row" style="display:none;flex-direction:column;gap:8px;margin-top:10px;">
       <button id="copy-daily-btn" class="btn-secondary" onclick="copySummaryBox('output-markdown','copy-daily-btn')" style="width:100%;">📋 今日のまとめをコピー</button>
@@ -2322,6 +2323,7 @@ window.addEventListener('DOMContentLoaded', async function() {
     if (mdBox && bestOutput !== lsOutput) { mdBox.textContent = bestOutput.text; mdBox.classList.add('visible'); showOutputCopyBtns(); }
     if (bestOutput !== lsOutput) localStorage.setItem(lsKey('output'), JSON.stringify(bestOutput));
   }
+  await showPrevDayOutputIfNone(kvOutput);   // board#585：今日の分が無ければ前の夜の分を出す
   const bestCalendar = newerOf(lsCalendar, kvCalendar);
   if (bestCalendar && bestCalendar.csv) {
     calendarCSV = bestCalendar.csv;
@@ -3385,6 +3387,9 @@ async function _changeTargetDateImpl(newDate) {
   applyEveningData(newerOf(lsE, kvE));
   // #554：メモは_tsの新しい方をまるごと採らず、idごとに合流する
   if (lsMm || kvMm) applyMemosData(mergeMemoPayloads(lsMm, kvMm));
+  // board#585：切り替えた日の翌日戦略が無ければ、前の夜の分を見出し付きで出す
+  hidePrevDayOutputNote();
+  showPrevDayOutputIfNone().catch(() => {});
 }
 
 function setDates() {
@@ -3451,6 +3456,30 @@ document.addEventListener('visibilitychange', checkDateRollover);
 // クラウドからの読み込みはページを開いた時（DOMContentLoaded）と強制同期ボタンにしか無く、
 // タブを開いたまま画面に戻っても読み直していなかった（偽の置き場で再現済み）。
 // 画面に戻った時に翌日戦略・CSVだけを読み直し、クラウドの方が新しい時だけ表示を差し替える（書き込みはしない）。
+// board#585（2026-12-03・設計発注）：翌日戦略は output_<対象日> に入り、読む側も output_<見ている日> だけを見ていた。
+// 前の夜（対象日D-1）に作った戦略が、0時を過ぎて対象日Dになった端末にはどこにも出なかった（偽の置き場で再現済み）。
+// output_<D> が端末にもクラウドにも無い時だけ output_<D-1> を出し、「D-1の夜に作った、Dの翌日戦略」と1行添える。
+// 前日の分を今日のキーへ書き写さない（端末にもクラウドにも保存しない）。Dの戦略があればそちらを出し、1行は消す。
+function prevDateOf(dateStr) { const [y, m, d] = dateStr.split('-').map(Number); return localDateStr(new Date(y, m - 1, d - 1)); }
+const mdOfDate = dateStr => { const [, m, d] = dateStr.split('-').map(Number); return `${m}/${d}`; };
+function hidePrevDayOutputNote() { const n = document.getElementById('output-prev-note'); if (n) { n.style.display = 'none'; n.textContent = ''; } }
+async function showPrevDayOutputIfNone(kvToday) {
+  const date = targetDate;
+  if (kvToday === undefined) kvToday = await cloudLoad('output', date);   // 日付切替から呼ぶ時はクラウドの今日の分も見る
+  const hasToday = () => { const t = newerOf(lsLoad('output', date), kvToday); return !!(t && t.text); };
+  if (hasToday()) { hidePrevDayOutputNote(); return; }
+  const prev = prevDateOf(date);
+  const kvPrev = await cloudLoad('output', prev);
+  if (date !== targetDate || hasToday()) return;   // 読んでいる間に日付が変わった・今日の分ができた
+  const best = newerOf(lsLoad('output', prev), kvPrev);
+  if (!best || !best.text) return;
+  const mdBox = document.getElementById('output-markdown');
+  const note = document.getElementById('output-prev-note');
+  if (!mdBox || !note) return;
+  mdBox.textContent = best.text; mdBox.classList.add('visible'); showOutputCopyBtns();
+  note.textContent = `${mdOfDate(prev)}の夜に作った、${mdOfDate(date)}の翌日戦略です（${mdOfDate(date)}の分はまだ作られていません）`;
+  note.style.display = 'block';
+}
 let _outputRefreshAt = 0;
 async function refreshOutputFromCloud() {
   if (document.hidden) return;
@@ -3468,6 +3497,7 @@ async function refreshOutputFromCloud() {
     if (mdBox) { mdBox.textContent = bestOutput.text; mdBox.classList.add('visible'); showOutputCopyBtns(); }
     localStorage.setItem(lsKey('output'), JSON.stringify(bestOutput));
   }
+  await showPrevDayOutputIfNone(kvOutput);   // board#585：今日の分が無ければ前の夜の分を出す
   const bestCalendar = newerOf(lsCalendar, kvCalendar);
   if (bestCalendar && bestCalendar.csv && bestCalendar !== lsCalendar) {
     calendarCSV = bestCalendar.csv;
@@ -4908,6 +4938,7 @@ HP: ${hp}→${endHP} ／ MP: ${mp}→${endMP}
 
   loading.style.display = 'block';
   mdBox.classList.remove('visible'); if (csvBox) csvBox.classList.remove('visible');
+  hidePrevDayOutputNote();   // board#585：今日の分を作るので「前の夜の分」の1行は消す
 
   // 柱B（2026-07-21）：カレンダー分類＋ナレーションを1回のAPI呼び出しへ統合
   // 7日間トレンド・プロファイルは、旧②プロンプトでのみ使っていたが、統合呼び出しでも必要なため先に計算する
