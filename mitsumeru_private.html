@@ -4654,6 +4654,7 @@ D-blockモードなら最小限の具体行動、通常モード以上なら積�
 
   callClaude(prompt,
     text => {
+      text = fixWeekdays(text);   // board#595（#574の横展開）：画面に出す前・保存する前に曜日をコードで直す
       loading.style.display = 'none';
       advice.textContent = text;
       advice.classList.add('visible');
@@ -4814,7 +4815,7 @@ HP：${endHP}/100　MP：${endMP}/100　LV：${lvBaseFormatted}
   // 渡すメッセージをそのまま保持してgenerateEvening()側で表示する。
   return new Promise(resolve => {
     callClaude(prompt,
-      text => resolve(parseAICalendarSections(text)),
+      text => resolve(parseAICalendarSections(fixWeekdays(text))),   // board#595（#574の横展開）：画面・保存へ渡す前に曜日をコードで直す
       (errMsg) => resolve({ __error: errMsg || 'AIからの応答を取得できませんでした' }),
       8000
     );
