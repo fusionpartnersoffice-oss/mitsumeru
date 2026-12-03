@@ -1053,6 +1053,8 @@ function renderSensBars(vals, compact){
   });
   const lpad=compact?'85px':'70px';
   h+=`<div style="display:flex;justify-content:space-between;font-size:0.58rem;color:var(--sub);margin-top:2px;padding:0 55px 0 ${lpad};"><span>← 負</span><span>0%</span><span>正 →</span></div>`;
+  // board#592：柴山さんの経験の目安を1段（黒字の時だけ。経験の数字は黒字の時の話のため、赤字＝allNegでは出さない）
+  if(!allNeg) h+=`<div class="sens-exp" style="font-size:${fs};color:var(--sub);margin-top:8px;line-height:1.6;overflow-wrap:anywhere;">柴山さんの経験（無理をしていた時）：固定費 Fk 40%前後／変動費 Vk 200%超／単価 Pk・回数 Qk それぞれ20%前後。Fkが0%に近いほど、職員を十分に置けている（無理をしていない）</div>`;
   return h;
 }
 
