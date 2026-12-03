@@ -2960,6 +2960,34 @@ function formatDashboardBlock(dash, premise) {
 function weekdayOf(dateStr) { const [y, m, dd] = dateStr.split('-').map(Number); return '日月火水木金土'[new Date(y, m - 1, dd).getDay()]; }
 // board#574 再々提出（2026-11-30・設計）：表の始まりを「指示に渡す材料の中でいちばん古い日付」にする（終わりは6週間後）。
 // 材料の文から「2026-10-01」「2026/10/1」「10/1」「10月1日」の形の日付を拾う（年の無いものは、今日に一番近い年で読む：board#574 追加③）。
+// 年の無い日付は、去年・今年・来年のうち今日に一番近い年で読む（12月の「1/10」は来年、1月の「12/20」は去年：board#574 追加③）。
+// oldestDateIn と fixWeekdays の両方で使う（board#574 再開A・2026-12-03）。実在しない日付なら null。
+function nearestYearOf(mo, d, today) {
+  let best = null, bestDist = Infinity;
+  for (const y of [today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1]) {
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getMonth() !== mo - 1 || dt.getDate() !== d) continue;
+    const dist = Math.abs(dt - today);
+    if (dist < bestDist) { best = y; bestDist = dist; }
+  }
+  return best;
+}
+// board#574 再開A（2026-12-03・設計発注）：曜日の表を渡してもモデルが曜日を取り違えた（12/9を木曜）。
+// 週次・月次の生成結果を画面に出す前・保存する前に、本文の「日付（曜日）」を全部拾い、違っていれば正しい曜日に置き換える。
+// 拾う形：2026-12-09（水）／2026/12/9(水)／2026年12月9日（水）／12/09（水）／12月9日（水）／（水曜）（水曜日）。
+// 日付のすぐ後に括弧の曜日が来るものだけを直す（「3/5回目（月）」のような分数は触らない）。後ろ読みは使わない（古いiOS Safari対策）。
+const WEEKDAY_FIX_RE = /(^|[^\d\/])(?:(20\d{2})[-\/年](\d{1,2})[-\/月](\d{1,2})|(\d{1,2})[\/月](\d{1,2}))(日?\s*[（(])([日月火水木金土])(?=(?:曜日|曜)?[）)])/g;
+function fixWeekdays(text, now) {
+  const today = now ? new Date(now) : new Date(); today.setHours(0, 0, 0, 0);
+  return String(text == null ? '' : text).replace(WEEKDAY_FIX_RE, (all, pre, y, m1, d1, m2, d2, mid, wd) => {
+    const mo = y ? +m1 : +m2, d = y ? +d1 : +d2;
+    const yy = y ? +y : nearestYearOf(mo, d, today);
+    if (yy === null) return all;
+    const dt = new Date(yy, mo - 1, d);
+    if (dt.getMonth() !== mo - 1 || dt.getDate() !== d) return all;   // 実在しない日付は触らない
+    return all.slice(0, all.length - 1) + '日月火水木金土'[dt.getDay()];
+  });
+}
 function oldestDateIn(text) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   let oldest = null;
@@ -2979,14 +3007,7 @@ function oldestDateIn(text) {
   while ((m = md.exec(noYear))) {
     const mo = +m[2], d = +m[3];
     if (mo < 1 || mo > 12) continue;
-    // 年の無い日付は、去年・今年・来年のうち今日に一番近い年で読む（12月の「1/10」は来年、1月の「12/20」は去年：board#574 追加③）
-    let best = null, bestDist = Infinity;
-    for (const y of [today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1]) {
-      const dt = new Date(y, mo - 1, d);
-      if (dt.getMonth() !== mo - 1 || dt.getDate() !== d) continue;
-      const dist = Math.abs(dt - today);
-      if (dist < bestDist) { best = y; bestDist = dist; }
-    }
+    const best = nearestYearOf(mo, d, today);
     if (best !== null) take(best, mo, d);
   }
   return oldest;
@@ -3004,6 +3025,14 @@ function formatWeekdayTableBlock(materialText) {
     d.setDate(d.getDate() + 1);
   }
   return `\n【日付と曜日の表（${startStr}〜6週間後・材料の中でいちばん古い日付から・画面で計算済み）】\n${rows.join('、')}\n**日付に曜日を付ける時は、必ずこの表を使うこと。表に無い日付には曜日を付けないこと。**\n`;
+}
+// board#574 再開B（2026-12-03・設計発注）：日をまたいだ記録（12/3の記録に「（12/2の分・21:55）…（22:08）」）を
+// 12/3 22:08 の出来事と書いた。行の中の日付で扱わせ、生成した日時より後の日時を済んだ出来事に付けさせない。今の日時は画面で計算する。
+function summaryCarryOverRule() {
+  const n = new Date();
+  const now = `${localDateStr(n)} ${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+  return '- 日次記録の行の中に「（12/2の分）」のように別の日付が書かれていたら、その出来事はその日付として扱うこと。見出しの日付に読み替えないこと\n' +
+    `- 済んだ出来事に、今（生成した日時 ${now}）より後の日時を付けないこと`;
 }
 const SUMMARY_TASK_STATUS_RULE = '- ダッシュボード・日次記録で済んだ用事は「済み」、要らなくなった用事は「（理由）により終了」と書くこと。消さないこと。予定の日時はダッシュボードを正とすること（board#574）';
 // board#574 再提出（設計判断①）：前提ファイルを渡さない月次用。「上の前提より新しい」の一文を入れない。
@@ -5577,6 +5606,7 @@ ${closeStatsText}
 - 原因・理由づけ（〜だから、〜が影響した）は、記録に書かれている場合だけ書くこと。書かれていない因果は断定せず、「〜かもしれません」と推測であることを明記するか書かない。記録に出てこない語で状態を説明しないこと
 - 「思考メモ」に書かれた見立て・評価は柴山さん自身のものです。「柴山さんのメモでは」と出どころを添えて書き、参謀の判断として事実のように書き切らないこと
 ${SUMMARY_TASK_STATUS_RULE}
+${summaryCarryOverRule()}
 ${formatWeekdayTableBlock([weeklyPremise && weeklyPremise.text, weeklyDashboard && weeklyDashboard.text, records.join('\n')].join('\n'))}${weeklyPremiseBlock}${(weeklyPremise && weeklyPremise.text) ? formatDashboardBlock(weeklyDashboard, weeklyPremise) : formatDashboardBlockNoPremise(weeklyDashboard)}
 ${records.join('\n\n')}
 
@@ -5595,6 +5625,7 @@ ${records.join('\n\n')}
 
   callClaude(prompt,
     text => {
+      text = fixWeekdays(text);   // board#574 再開A：画面に出す前・保存する前に曜日をコードで直す
       loading.style.display='none'; box.textContent=text; box.classList.add('visible'); document.getElementById('copy-weekly-btn').style.display='inline-block';
       // 2026-08-04是正（柴山さん実害報告）：生成結果がKVへ一切保存されておらず、
       // PCで生成してもスマホで見れなかった。既存のcloudSaveの仕組みで週次サマリーを
@@ -5679,6 +5710,7 @@ async function generateMonthlySummary() {
 \u6587\u4F53\uFF1A\u786C\u3044\u5206\u6790\u30EC\u30DD\u30FC\u30C8\u7684\u306A\u8A00\u3044\u56DE\u3057\u306F\u907F\u3051\u3001\u53E3\u8A9E\u7684\u3067\u67D4\u3089\u304B\u3044\u8A00\u3044\u65B9\u306B\u3059\u308B\u3053\u3068\u3002
 HP/MP\u306E\u63A8\u79FB\u306F\u300E\u591C\u306E\u7DE0\u3081\u5F8C\u300F\u306E\u5024\u3067\u8A55\u4FA1\u3059\u308B\u3002\u300E\u591C\u672A\u7DE0\u3081\u300F\u306E\u65E5\u306F\u63A8\u79FB\u306E\u8A55\u4FA1\u306B\u4F7F\u308F\u305A\u3001\u65E5\u6570\u3060\u3051\u66F8\u304F\u3002\u300E\u671D\u306E\u7533\u544A\u300F\u306F\u53C2\u8003\u306B\u3068\u3069\u3081\u3001\u63A8\u79FB\u306E\u6839\u62E0\u306B\u3057\u306A\u3044\u3002
 ${SUMMARY_TASK_STATUS_RULE}
+${summaryCarryOverRule()}
 ${formatWeekdayTableBlock([monthlyDashboard && monthlyDashboard.text, records.join('\n')].join('\n'))}${formatDashboardBlockNoPremise(monthlyDashboard)}
 ${records.join('\n\n')}
 
@@ -5692,6 +5724,7 @@ ${records.join('\n\n')}
   const monthKey = `${year}-${String(month+1).padStart(2,'0')}`;
   callClaude(prompt,
     text => {
+      text = fixWeekdays(text);   // board#574 再開A：画面に出す前・保存する前に曜日をコードで直す
       loading.style.display='none'; box.textContent=text; box.classList.add('visible'); document.getElementById('copy-monthly-btn').style.display='inline-block';
       // 2026-08-04\u662F\u6B63\uFF08\u67F4\u5C71\u3055\u3093\u5B9F\u5BB3\u5831\u544A\uFF09\uFF1A\u9031\u6B21\u30B5\u30DE\u30EA\u30FC\u3068\u540C\u69D8\u3001\u751F\u6210\u7D50\u679C\u304CKV\u3078\u4FDD\u5B58\u3055\u308C\u3066
       // \u304A\u3089\u305A\u30B9\u30DE\u30DB\u3067\u898B\u308C\u306A\u304B\u3063\u305F\u3002\u65E2\u5B58\u306EcloudSave\u3067\u4FDD\u5B58\u3059\u308B\uFF08\u30AD\u30FC\u306F\u5E74\u6708\uFF09\u3002
