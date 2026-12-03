@@ -2418,6 +2418,7 @@ async function forceSyncFromCloud() {
     if (mdBox) { mdBox.textContent = bestOutput.text; mdBox.classList.add('visible'); showOutputCopyBtns(); }
     localStorage.setItem(lsKey('output'), JSON.stringify(bestOutput));
   }
+  await showPrevDayOutputIfNone(kvOutput);   // board#585（QA差し戻し）：強制同期の後も1行を出し消しする
   const bestCalendar = newerOf(lsLoad('calendar'), kvCalendar);
   if (bestCalendar && bestCalendar.csv) {
     calendarCSV = bestCalendar.csv;
