@@ -492,7 +492,8 @@ function Screen4Timer({ session, onTimerEnd }) {
 function Screen5({ session, onSave, saved, onAgain, onClose }) {
   const topEmotion = () => {
     if (!session.renraku.emotions.length) return 'なし';
-    const [ei, ii] = session.renraku.emotions[0].split('-').map(Number);
+    // 2026-12-04 開発：記録の emotions は {category, intensity, key} の形（buildSession）。文字の "1-0" は key に入っている
+    const [ei, ii] = session.renraku.emotions[0].key.split('-').map(Number);
     return `${EMOTIONS[ei]}（${INTENSITIES[ii]}）`;
   };
 
