@@ -1345,6 +1345,7 @@
       <div class="status-card"><div class="label">MP</div><div class="value mp-val" id="mp-val">—</div></div>
       <div class="status-card"><div class="label">LV</div><div class="value lv-val" id="lv-val">—</div></div>
     </div>
+    <div id="hpmp-savings-line" style="display:none;font-size:13px;color:var(--green);text-align:center;margin:6px 0;">今日は貯金の日（100を超えています）</div>
     <div class="mode-badge" id="mode-badge">判定中...</div>
     <div class="section">
       <div class="section-title">参謀からの一言</div>
@@ -4027,7 +4028,7 @@ function computeDayClose() {
   const try100Done = counts.try100 || 0;
   const mpFromTry100 = try100Done * 3;
   const endHP = hasMorning ? Math.max(0, startHP - hpFromPomo - hpFromDebug) : NaN;
-  const endMP = hasMorning ? Math.min(110, Math.max(0, startMP - mpFromPomo - mpFromNoise - mpFromDebug + mpFromTry100)) : NaN;
+  const endMP = hasMorning ? Math.max(0, startMP - mpFromPomo - mpFromNoise - mpFromDebug + mpFromTry100) : NaN;
   const lvBase = getLVBase();
   const todayPts = pomoTotal * 10;
   return { hasMorning, startHP, startMP, endHP, endMP, pomoTotal, noiseCount,
@@ -4055,7 +4056,24 @@ function renderDayClose(c, hp, mp) {
       <div class="status-card"><div class="label">MP（朝→夜）</div><div class="value mp-val" style="font-size:18px;">${c.startMP} → ${mp}</div></div>
       <div class="status-card"><div class="label">LV（朝→夜）</div><div class="value lv-val" style="font-size:14px;line-height:1.5;">${formatLV(c.lvBase)}<br>→ ${formatLV(c.lvBase + c.todayPts)}</div></div>
     </div>
-    ${breakdown}`;
+    ${breakdown}
+    <div id="pomo-band-line" style="font-size:13px;color:var(--text2);margin-top:8px;line-height:1.7;">${pomoBandLine(c)}</div>`;
+}
+
+// board#626：夜の締めの帯の1行（線の数はここ1か所）。保存しない・AIへ渡さない
+const POMO_BAND = { low: 5, high: 14, highHeavy: 18, heavyFromCourse: 4 };
+function pomoBandLine(c) {
+  const mo = lsLoad('morning') || {};
+  const course = parseInt(mo['m-course'], 10);
+  const high = course >= POMO_BAND.heavyFromCourse ? POMO_BAND.highHeavy : POMO_BAND.high;
+  const band = `${POMO_BAND.low}〜${high}`;
+  const p = c.pomoTotal;
+  let s;
+  if (p < POMO_BAND.low) s = `今日のポモ ${p}：帯（${band}）より少なめ。明日は${POMO_BAND.low}ポモから`;
+  else if (p > high) s = `今日のポモ ${p}：帯（${band}）より多め。詰めすぎかも。明日は余白を`;
+  else s = `今日のポモ ${p}：ちょうど良い帯（${band}）の中`;
+  if (c.noiseCount > 0) s += `・ノイズ ${c.noiseCount}件`;
+  return s;
 }
 
 // 締める：即時・無料・何度押しても同じ結果
@@ -4489,12 +4507,26 @@ function calcSleepHP() {
   return Math.min(100, Math.round(hours / 7 * 100));
 }
 
+// board#626：HPかMPが100を超えた朝だけ「貯金の日」の1行。朝の値の表示（hp-val・mp-val）に合わせて出し消しする
+// （判定・記録の読み直し・日付の切り替えのどれで値が変わっても、前の日の1行が残らないように）
+function updateSavingsLine() {
+  const el = document.getElementById('hpmp-savings-line'); if (!el) return;
+  const hp = parseInt((document.getElementById('hp-val') || {}).textContent, 10);
+  const mp = parseInt((document.getElementById('mp-val') || {}).textContent, 10);
+  el.style.display = (hp > 100 || mp > 100) ? 'block' : 'none';
+}
+window.addEventListener('DOMContentLoaded', function() {
+  const obs = new MutationObserver(updateSavingsLine);
+  ['hp-val', 'mp-val'].forEach(id => { const e = document.getElementById(id); if (e) obs.observe(e, { childList: true, characterData: true, subtree: true }); });
+  updateSavingsLine();
+});
+
 async function calcMorning() {
   // v7: スライダー4=基準(100)、睡眠7h=100%
   const sleepScore = calcSleepHP();
   const body = parseInt(document.getElementById('m-body').value);
   const mood = parseInt(document.getElementById('m-mood').value);
-  const hpAdj = Math.min(100, Math.round(sleepScore * (body / 4)));
+  const hpAdj = Math.round(sleepScore * (body / 4));
 
   // ノイズ・コース（プロンプトでも共用）
   const noises = Array.from(document.querySelectorAll('#m-noise-group .checked input')).map(i => i.value);
@@ -4513,7 +4545,7 @@ async function calcMorning() {
   if (/[怒叫罵悪消耗苦辛傷暴鬱不安]/.test(noiseDetail)) noiseTextPenalty += 5;
   const courseAdjMap = {'1':-10,'2':-5,'3':-3,'4':0,'5':5,'6':8};
   const courseAdj = courseAdjMap[courseVal] !== undefined ? courseAdjMap[courseVal] : 0;
-  const mp = Math.min(110, Math.max(0, mpBase - noiseCheckPenalty - noiseTextPenalty + courseAdj));
+  const mp = Math.max(0, mpBase - noiseCheckPenalty - noiseTextPenalty + courseAdj);
 
   document.getElementById('hp-val').textContent = hpAdj;
   document.getElementById('mp-val').textContent = mp;
@@ -5183,7 +5215,7 @@ ${_tomorrowIchigon}`;
   // バーンアウトV2（睡眠・コース・ポモ・7日トレンド加味）
   const _sleepH = (() => { try { const lsM = lsLoad('morning')||{}; const s=lsM['m-sleep']||'23:00', w=lsM['m-wake']||'07:00'; const [sh,sm]=s.split(':').map(Number),[wh,wm]=w.split(':').map(Number); let m=(wh*60+wm)-(sh*60+sm); if(m<0)m+=1440; return m/60; } catch(e){return 7;} })();
   const _cv = parseInt((document.getElementById('m-course')||{value:'4'}).value)||4;
-  const _base = (100-_bsHP)*0.3+(100-_bsMP)*0.4+close.noiseCount*5+close.cntBatsu*8;
+  const _base = Math.max(0, 100-_bsHP)*0.3+Math.max(0, 100-_bsMP)*0.4+close.noiseCount*5+close.cntBatsu*8;
   const _sf = _sleepH<5?20:_sleepH<6?10:0;
   const _cf = (_cv>=5&&_bsHP<50)?8:0;
   const _pf = close.pomoTotal>14?10:close.pomoTotal>10?5:0;
