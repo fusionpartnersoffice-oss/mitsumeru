@@ -276,6 +276,12 @@ export default {
         });
       }
 
+      // board#617（2026-12-08・設計 issuecomment-7501137684）：鍵ありの scan_ の置き換えでも、デモの受検者は外してから保存する
+      if (key.startsWith('scan_')) {
+        const p = JSON.parse(body);
+        if (p && Array.isArray(p.data)) body = JSON.stringify({ ...p, data: p.data.filter(r => !(r && typeof r === 'object' && isScanDemoEntry(r))) });
+      }
+
       // 夜の確定値の保護（2026-10-14・柴山さん了承・GitHub mitsumeru#2の追加対策＝案A）：
       // 夜の記録の保存で確定値(hp-close-val/mp-close-val)を含まないものが来ても、KVに既にある確定値を消さない。
       if (/^(private|test)_evening_\d{4}-\d{2}-\d{2}$/.test(key)) {
