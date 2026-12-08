@@ -1404,6 +1404,16 @@ function yamlSafe(v) {
   return JSON.stringify(s);
 }
 
+// board#626 ③
+function sleepMinutes(sleep, wake) {
+  const re = /^(\d{1,2}):(\d{2})$/;
+  const s = re.exec(String(sleep || '')), w = re.exec(String(wake || ''));
+  if (!s || !w) return '';
+  let min = (Number(w[1]) * 60 + Number(w[2])) - (Number(s[1]) * 60 + Number(s[2]));
+  if (min < 0) min += 24 * 60;
+  return min;
+}
+
 function buildVaultMarkdown(date, record) {
   const morning = record.morning || {};
   const evening = record.evening || {};
@@ -1459,6 +1469,10 @@ hp_morning: ${yamlSafe(morning['hp-val'] || '')}
 mp_morning: ${yamlSafe(morning['mp-val'] || '')}
 hp_close: ${yamlSafe(hasClose(evening['hp-close-val']) ? evening['hp-close-val'] : '')}
 mp_close: ${yamlSafe(hasClose(evening['mp-close-val']) ? evening['mp-close-val'] : '')}
+sleep_start: ${yamlSafe(morning['m-sleep'] || '')}
+sleep_wake: ${yamlSafe(morning['m-wake'] || '')}
+sleep_min: ${yamlSafe(sleepMinutes(morning['m-sleep'], morning['m-wake']))}
+body: ${yamlSafe(morning['m-body'] || '')}
 type: mitsumeru-daily
 ---`;
 
