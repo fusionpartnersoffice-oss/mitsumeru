@@ -244,6 +244,15 @@ export default {
       }
     }
 
+    // board#617（2026-12-08・設計の決め(b)）：X投稿の在庫（hassin_*）は fusionos-x-poster と同じKVにあるが、
+    // この窓口では鍵があっても読み書きさせない（在庫の出し入れは x-poster の窓口だけ）。
+    if (key.startsWith('hassin_')) {
+      return new Response(JSON.stringify({ error: 'not found' }), {
+        status: 404,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+      });
+    }
+
     if (request.method === 'PUT') {
       let body;
       try {
