@@ -253,6 +253,16 @@ export default {
       });
     }
 
+    // board#617（2026-12-08・設計の決め issuecomment-7501037126）：受検者の一覧（scan_）の鍵なしPUTは、
+    // クラウドの一覧を消さない・置き換えない。送られた一覧のうちクラウドに無い savedAt の人から、
+    // いちばん新しい1人だけを足す（デモの受検者は足さない）。鍵ありのPUTは今まで通り丸ごと置き換え（下へ進む）。
+    if (key.startsWith('scan_') && request.method === 'PUT') {
+      const token = url.searchParams.get('token');
+      if (!env.PRIVATE_ACCESS_TOKEN || token !== env.PRIVATE_ACCESS_TOKEN) {
+        return addOneScanEntry(env, key, request);
+      }
+    }
+
     if (request.method === 'PUT') {
       let body;
       try {
@@ -1802,6 +1812,45 @@ async function handleVaultMorningContext(request, env) {
   } catch (e) {
     return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers });
   }
+}
+
+// board#617（2026-12-08）：受検者の画面が入れるデモの受検者。値で見分ける（画面の行番号は commit cb8419b 時点。board#617 の直しで+3ずれる）
+// mitsumeru_scan.html 820行・mitsumeru_tekisei_check.html 827行：名前・法人・事業所が決まった値（savedAt は開いた時刻なので使えない）
+// pm_scan.html 723・726行・ta_scan.html 874・878行：名前・法人・savedAt が決まった値
+const SCAN_DEMO_SAVED_AT = ['2026-06-14T09:00:00.000Z', '2026-06-14T09:20:00.000Z', '2026-06-14T09:05:00.000Z', '2026-06-14T09:10:00.000Z'];
+function isScanDemoEntry(r) {
+  if ((r.name === '職員 デモ子' || r.name === '候補 デモ子') && r.corp === 'デモ法人' && r.office === 'デモ事業所') return true;
+  if ((r.name === 'デモ 太郎' || r.name === 'デモ 花子') && r.corp === '社会福祉法人 やまびこ会' && SCAN_DEMO_SAVED_AT.includes(r.savedAt)) return true;
+  return false;
+}
+
+// board#617：scan_ の鍵なしPUT。クラウドの一覧は消さない・置き換えない。クラウドに無い savedAt の人のうち、
+// いちばん新しい1人だけを先頭に足す。足す人がいなければ何も変えずに200（ok:true, skipped:true）
+async function addOneScanEntry(env, key, request) {
+  const json = (status, obj) => new Response(JSON.stringify(obj), {
+    status, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+  });
+  let sent;
+  try { sent = JSON.parse(await request.text()); } catch (e) { return json(400, { error: 'invalid JSON body' }); }
+  if (!sent || !Array.isArray(sent.data)) return json(400, { error: 'data must be an array' });
+  const raw = await getKV(env).get(key);
+  let cloud = [];
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.data)) throw new Error('no data');
+      cloud = parsed.data;
+    } catch (e) {
+      return json(409, { error: 'cloud roster is unreadable; not overwritten' });  // 読めない中身を上書きしない
+    }
+  }
+  const have = new Set(cloud.map(r => r && r.savedAt));
+  const cands = sent.data.filter(r => r && typeof r === 'object' && typeof r.savedAt === 'string'
+    && !Number.isNaN(Date.parse(r.savedAt)) && !have.has(r.savedAt) && !isScanDemoEntry(r));
+  if (cands.length === 0) return json(200, { ok: true, skipped: true });
+  const newest = cands.reduce((a, b) => (Date.parse(b.savedAt) > Date.parse(a.savedAt) ? b : a));
+  await getKV(env).put(key, JSON.stringify({ data: [newest, ...cloud], _ts: Date.now() }), { expirationTtl: 7776000 });
+  return json(200, { ok: true, added: 1 });
 }
 
 // 案B-2：中身のある記録を、空・初期値で上書きする保存を拒否する（2026-10-18・柴山さん了承）。
