@@ -2740,7 +2740,7 @@ function autoSyncAll(){
     `\nよろしいですか？`
   )) return;
 
-  let mitsuCreated=0, mitsuSkipped=0, taUpdated=0, taSkipped=0, pmUpdated=0, pmSkipped=0;
+  let mitsuCreated=0, mitsuSkipped=0, taUpdated=0, taSkipped=0, pmUpdated=0, pmSkipped=0, noCorp=0;
 
   // ── STEP1: 採用スキャン → スタッフ新規登録 ──
   const allStaff = getAllStaff();
@@ -2781,6 +2781,7 @@ function autoSyncAll(){
   taRoster.forEach(r=>{
     const name=(r.name||'').trim();
     if(!name){ taSkipped++; return; }
+    if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
     let staff = findStaffSameCorp(allStaff2, allOffices2, r);
     if(!staff){
       // スタッフ未登録なら新規作成
@@ -2807,6 +2808,7 @@ function autoSyncAll(){
   pmRoster.forEach(r=>{
     const name=(r.name||'').trim();
     if(!name){ pmSkipped++; return; }
+    if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
     let staff = findStaffSameCorp(allStaff3, allOffices3, r);
     if(!staff){
       const corpId = findOrCreateCorp(r.corp||'');
@@ -2833,7 +2835,8 @@ function autoSyncAll(){
     `✅ 同期完了！\n\n` +
     (mitsuRoster.length ? `📋 採用スキャン: 新規${mitsuCreated}件 / 更新${mitsuSkipped}件\n` : '') +
     (taRoster.length    ? `🧭 TAスキャン: ${taUpdated}件 更新\n` : '') +
-    (pmRoster.length    ? `🎯 PMスキャン: ${pmUpdated}件 更新\n` : '')
+    (pmRoster.length    ? `🎯 PMスキャン: ${pmUpdated}件 更新\n` : '') +
+    (noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:'')
   );
 }
 
@@ -2849,7 +2852,7 @@ function executeUnifiedImport(){
   if(!total){ alert('インポートできるデータが見つかりませんでした'); return; }
   if(!confirm(`${total}件のデータをインポートします。よろしいですか？`)) return;
 
-  let mitsuCreated=0,mitsuSkipped=0,taUpdated=0,taNotFound=0,pmUpdated=0,pmNotFound=0;
+  let mitsuCreated=0,mitsuSkipped=0,taUpdated=0,taNotFound=0,pmUpdated=0,pmNotFound=0,noCorp=0;
 
   // ── 採用スキャン（新規登録）──
   if(mitsuItems.length){
@@ -2885,6 +2888,7 @@ function executeUnifiedImport(){
     taItems.forEach(r=>{
       const name=(r.name||'').trim();
       if(!name){ taNotFound++; return; }
+      if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
       let staff=findStaffSameCorp(allStaff,allOffices,r);
       if(!staff){ taNotFound++; return; }
       if(r.task!=null)   staff.task=Number(r.task)||0;
@@ -2905,6 +2909,7 @@ function executeUnifiedImport(){
     pmItems.forEach(r=>{
       const name=(r.name||'').trim();
       if(!name){ pmNotFound++; return; }
+      if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
       let staff=findStaffSameCorp(allStaff,allOffices,r);
       if(!staff){ pmNotFound++; return; }
       if(r.p!=null) staff.p=Number(r.p)||0;
@@ -2926,7 +2931,7 @@ function executeUnifiedImport(){
     mitsuItems.length?`📋 採用スキャン：登録 ${mitsuCreated}件 / スキップ ${mitsuSkipped}件`:'',
     taItems.length?`🧭 TAスキャン：更新 ${taUpdated}件 / 未マッチ ${taNotFound}件`:'',
     pmItems.length?`🎯 PMスキャン：更新 ${pmUpdated}件 / 未マッチ ${pmNotFound}件`:'',
-  ].filter(Boolean).join('\n');
+  ].filter(Boolean).join('\n')+(noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:'');
   alert(`✅ インポート完了\n\n${msg}${taNotFound+pmNotFound>0?'\n\n💡 未マッチは採用スキャンを先にインポートしてからTA/PMを再インポートしてください。':''}`);
 }
 
@@ -2952,11 +2957,12 @@ function executePMImport(){
 
   const allStaff=getAllStaff();
   const allOffices=getAllOffices();
-  let updated=0, notFound=0;
+  let updated=0, notFound=0, noCorp=0;
 
   pmItems.forEach(r=>{
     const name=(r.name||'').trim();
     if(!name){ notFound++; return; }
+    if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
     let staff=findStaffSameCorp(allStaff,allOffices,r);
     if(!staff){ notFound++; return; }
     if(r.p!=null) staff.p=Number(r.p)||0;
@@ -2971,7 +2977,7 @@ function executePMImport(){
   save('nagi_staff',allStaff);
   renderCurrentTab();
   closeModal('modal-bulk-import');
-  alert(`✅ PMインポート完了\n更新: ${updated}件\nスキップ（未マッチ）: ${notFound}件`);
+  alert(`✅ PMインポート完了\n更新: ${updated}件\nスキップ（未マッチ）: ${notFound}件`+(noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:''));
 }
 
 // ════════════════════════════════════════════════════
@@ -3007,11 +3013,12 @@ function executeTAImport(){
 
   const allStaff=getAllStaff();
   const allOffices=getAllOffices();
-  let updated=0, notFound=0;
+  let updated=0, notFound=0, noCorp=0;
 
   taItems.forEach(r=>{
     const name=(r.name||'').trim();
     if(!name){ notFound++; return; }
+    if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
 
     // board#618 2-2：同じ法人の中だけで探す（事業所が分からなければ、同じ法人で名前が1人だけの時）
     let staff=findStaffSameCorp(allStaff,allOffices,r);
@@ -3031,7 +3038,7 @@ function executeTAImport(){
   save('nagi_staff',allStaff);
   renderCurrentTab();
   closeModal('modal-bulk-import');
-  alert(`✅ TAインポート完了\n更新: ${updated}件\nスキップ（未マッチ）: ${notFound}件`);
+  alert(`✅ TAインポート完了\n更新: ${updated}件\nスキップ（未マッチ）: ${notFound}件`+(noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:''));
 }
 
 // ════════════════════════════════════════════════════

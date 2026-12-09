@@ -172,7 +172,7 @@ tr:hover td{background:rgba(79,195,247,0.03);}
     <div class="form-group"><label>姓（漢字）</label><input id="sei" placeholder="例：田中"></div>
     <div class="form-group"><label>名（漢字）</label><input id="mei" placeholder="例：健太"></div>
   </div>
-  <div class="form-group"><label>法人名</label><input id="corp" placeholder="例：Fusion Partners株式会社"></div>
+  <div class="form-group"><label>法人名 <span style="color:var(--danger)">*</span></label><input id="corp" placeholder="例：Fusion Partners株式会社"></div>
   <div class="form-group"><label>事業所名</label><input id="office" placeholder="例：FusionOS Labo"></div>
   <div class="form-group">
     <label>役割</label>
@@ -459,6 +459,8 @@ function goToTask() {
   const sei = document.getElementById('sei').value.trim();
   const mei = document.getElementById('mei').value.trim();
   if (!sei || !mei) { alert('氏名を入力してください'); return; }
+  // board#618（12/10 設計の決め②）：凪で同じ人を探すのは同じ法人の中だけなので、法人名は必須
+  if (!document.getElementById('corp').value.trim()) { alert('法人名を入力してください'); return; }
   goTo(1);
 }
 
