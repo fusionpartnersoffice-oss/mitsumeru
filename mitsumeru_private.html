@@ -2633,7 +2633,7 @@ async function forceSyncFromCloud() {
   const clearIfEmpty = (result, type) => {
     if (result.ok && !result.authFailed && !result.value) {
       // board#637：まだ送れていない記録は消さず、クラウドへ送る
-      if (cloudUnsentHas(type)) { const rec = lsLoad(type); if (rec) cloudSave(type, type === 'memos' ? memoCloudPayload(rec, false) : rec, targetDate); else cloudUnsentClear(type); return; }
+      if (cloudUnsentHas(type)) { const rec = lsLoad(type); if (!rec) cloudUnsentClear(type); else if (type === 'output') saveOutputWithRetry(rec, targetDate); else cloudSave(type, type === 'memos' ? memoCloudPayload(rec, false) : rec, targetDate); return; }
       localStorage.removeItem(lsKey(type));
       clearedAny = true;
     }
@@ -5329,6 +5329,7 @@ HP: ${hp}→${endHP} ／ MP: ${mp}→${endMP}
   calendarCSV = csvRows.join('\n');
   const calendarPayload = { csv: calendarCSV, _ts: Date.now() };
   localStorage.setItem(lsKey('calendar'), JSON.stringify(calendarPayload));
+  cloudUnsentMark('calendar');   // board#639：送れるまで「今すぐ同期」の掃除で消さない（cloudSave が成功すると外れる）
   cloudSave('calendar', calendarPayload);
 
   // 是正（2026-07-26・柴山さん本人指示）：「③ 要検討リスト CSV」（delayRows/delayCSV生成・
@@ -5426,6 +5427,7 @@ ${_tomorrowIchigon}`;
 
   const outputPayload = { text, _ts: Date.now() };
   localStorage.setItem(lsKey('output'), JSON.stringify(outputPayload));
+  cloudUnsentMark('output');   // board#639：送れるまで「今すぐ同期」の掃除で消さない（putOutputOnce が送れたら外す）
   saveOutputWithRetry(outputPayload, targetDate);   // board#585 条件7：失敗したら知らせて送り直す
   // FUS-379是正（2026-09-01・柴山さん実害報告・設計原因特定）：朝の「モードを判定する」
   // （3970行）・夜の締め（3570行）はどちらもsyncToVault()を呼んでいるが、この
@@ -5511,11 +5513,13 @@ async function cloudIsNewer(key, payload) {
 async function putOutputOnce(payload, date) {
   try {
     const key = kvPrefix() + 'output_' + date;
-    if (await cloudIsNewer(key, payload)) return 'newer';
+    if (await cloudIsNewer(key, payload)) { cloudUnsentClear('output', date); return 'newer'; }   // board#639：クラウドに後の物がある＝空ではない
     const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(key)}&token=${encodeURIComponent(getPrivateToken())}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: payload.text, _ts: payload._ts || Date.now() })
     });
+    // board#639：送れた時、端末の翌日戦略がまだ同じ物なら印を外す（送っている間に作り直した物の印は残す）
+    if (res.ok) { const cur = lsLoad('output', date); if (cur && cur.text === payload.text) cloudUnsentClear('output', date); }
     return res.ok ? 'ok' : 'fail';
   } catch (e) { return 'fail'; }
 }
