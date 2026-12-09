@@ -2505,7 +2505,7 @@ window.addEventListener('DOMContentLoaded', async function() {
   const _sendUnsent = (status, type, lsRec) => {
     if (!status.ok || status.authFailed || !lsRec || !cloudUnsentHas(type)) return;
     if (status.value && newerOf(lsRec, status.value) !== lsRec) { cloudUnsentClear(type); return; }
-    cloudSave(type, lsRec, targetDate, { keepalive: true });
+    cloudSave(type, lsRec, targetDate);   // keepalive は付けない（本文が64KiBを越えると毎回失敗するため・設計 22:15）
   };
   _sendUnsent(stMorning, 'morning', lsMorning);
   _sendUnsent(stEvening, 'evening', lsEvening);
