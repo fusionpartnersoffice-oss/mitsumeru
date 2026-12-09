@@ -1143,7 +1143,10 @@ function buildInterviewToolExportData(r) {
   return {
     sei: r.sei, mei: r.mei, seiKana: r.seiKana, meiKana: r.meiKana,
     name: r.name, corp: r.corp, office: r.office, date: r.date,
-    lsrp: r.lsrp, egogram: r.egogram, rc: r.rc, enneagram: r.enneagram
+    lsrp: r.lsrp, egogram: r.egogram, rc: r.rc, enneagram: r.enneagram,
+    // board#618 案の6 4：職員台帳の1回目・選考の記録に、受けた時刻と同意を持っていく
+    lsrpLevelShort: r.lsrpLevelShort, savedAt: r.savedAt,
+    consentAnon: !!r.consentAnon, consentAnonAt: r.consentAnon ? (r.consentAnonAt || null) : null
   };
 }
 // 対面（同一端末）：kanade_app_intakeキーへ直接pushし、面接ツールを新規タブで開く

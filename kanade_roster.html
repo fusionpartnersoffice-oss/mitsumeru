@@ -676,6 +676,7 @@ function resetStaffForm(){
 
 function openAddStaff(prefill){
   editingStaffId=null;
+  pendingIntake=null;
   document.getElementById('staff-modal-title').textContent='＋ 職員を新規登録';
   refreshStaffCorpSelect();
   resetStaffForm();
@@ -839,6 +840,13 @@ function confirmSaveStaff(){
     roster.push(data);
   }
   saveRoster(roster);
+  if(pendingIntake&&!editingStaffId){
+    addIntakeResults(data.id,pendingIntake);
+    const rest=getIntake(); const k=rest.findIndex(x=>JSON.stringify(x)===JSON.stringify(pendingIntake));
+    if(k>=0){ rest.splice(k,1); saveIntake(rest); }
+    pendingIntake=null;
+    renderIntakeBanner();
+  }
   closeModal('modal-staff');
   renderRoster();
   staffSync();
@@ -867,11 +875,30 @@ function renderIntakeBanner(){
       </div>
     </div>`).join('');
 }
+// board#618 案の6 4：奏から届いた結果（採用スキャン・面接の評価）は、保存した時に新しい番号へ付ける。
+// 結果つきの引き継ぎは、保存するまで受け取りの一覧から消さない（閉じても失わない）
+let pendingIntake=null;
+function addIntakeResults(staffId,it){
+  const list=getResults();
+  (it.results||[]).forEach(r=>{
+    if(r.srcSavedAt&&list.some(x=>x.srcSavedAt===r.srcSavedAt)) return;
+    list.push({...r, id:uid(), staffId, round:r.round||1, updatedAt:new Date().toISOString()});
+  });
+  saveResults(list);
+}
 function intakeAdopt(i){
   const intake=getIntake();
   const it=intake[i];
   if(!it) return;
   openAddStaff(it);
+  if(Array.isArray(it.results)&&it.results.length){
+    pendingIntake=it;
+    if (it.aptitudeSummary) {
+      editingDiag.diagInterviewAptitude = { savedAt: new Date().toISOString(), summary: it.aptitudeSummary };
+      renderDiagRows();
+    }
+    return;
+  }
   // 面接時適性検査の要約が一緒に届いていれば、診断連携欄へ自動反映する（FUS-275）
   if (it.aptitudeSummary) {
     editingDiag.diagInterviewAptitude = { savedAt: new Date().toISOString(), summary: it.aptitudeSummary };
@@ -908,6 +935,12 @@ function getResults(){ return load(RESULTS_KEY); }
 function saveResults(list){ save(RESULTS_KEY,list); }
 function getDeleted(){ return load(DELETED_KEY); }
 function localDateStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+// 時刻（ISO・UTC）を端末の日付にする。日付だけの文字はそのまま
+function localDay(v){
+  const t=String(v||''); if(/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  const d=new Date(t); if(isNaN(d)) return t.slice(0,10);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
 function isDemoStaffId(id){ return String(id||'').startsWith('demo_'); }
 function scanToken(){ return (localStorage.getItem(SCAN_TOKEN_KEY)||'').trim(); }
 function staffScanResults(staffId){
@@ -927,11 +960,12 @@ function roundsCell(s){
   const list=staffScanResults(s.id);
   if(!list.length) return diagCell(s.diagMitsumeruScan);
   const last=list[list.length-1];
-  const at=(last.takenAt||'').slice(0,10);
+  const at=localDay(last.takenAt);
   return `<span class="tag tag-active">${list.length}回</span><div style="font-size:0.7rem;color:var(--sub);margin-top:2px;">最後 ${esc(at)}<br>（前に受けてから${esc(agoText(last.takenAt))}）</div>`;
 }
 function roundsTableHtml(staffId){
-  const list=getResults().filter(r=>r.staffId===staffId).sort((a,b)=>(a.round||0)-(b.round||0)||String(a.kind).localeCompare(String(b.kind)));
+  const KORDER={tekiseiScan:0,mitsumeruScan:1,interview:2};
+  const list=getResults().filter(r=>r.staffId===staffId).sort((a,b)=>(a.round||0)-(b.round||0)||(KORDER[a.kind]??9)-(KORDER[b.kind]??9));
   if(!list.length) return '';
   const rows=list.map(r=>{
     const sc=r.scores||{};
@@ -940,7 +974,7 @@ function roundsTableHtml(staffId){
     const body=r.kind==='interview'
       ? `<td colspan="4">${esc(r.summary||'面接の評価')}</td>`
       : `<td>${esc(sc.lsrp?.total??'')}${sc.lsrp?.levelShort?'（'+esc(sc.lsrp.levelShort)+'）':''}</td><td>${['CP','NP','A','FC','AC'].map(k=>esc(eg[k]??'')).join('/')}</td><td>${esc(sc.rc?.判定||'')}</td><td>${top}</td>`;
-    return `<tr><td>${r.round||''}回目</td><td>${esc(KIND_LABEL[r.kind]||r.kind)}</td><td>${esc((r.takenAt||'').slice(0,10))}</td>${body}<td>${r.consentAnon?'同意 '+esc((r.consentAnonAt||'').slice(0,10)):'─'}</td></tr>`;
+    return `<tr><td>${r.round||''}回目</td><td>${esc(KIND_LABEL[r.kind]||r.kind)}</td><td>${esc(localDay(r.takenAt))}</td>${body}<td>${r.consentAnon?'同意 '+esc(localDay(r.consentAnonAt)):'─'}</td></tr>`;
   }).join('');
   return `<div style="margin-bottom:10px;padding:8px;background:var(--bg);border-radius:6px;overflow-x:auto;">
     <div style="font-size:0.82rem;margin-bottom:6px;">📊 回ごとの結果</div>
@@ -1095,7 +1129,7 @@ async function renderScanInbox(){
   list.forEach(r=>{ const s=matchStaffForScan(r); if(s) matched.push({r,s}); else unmatched.push(r); });
   if(!matched.length&&!unmatched.length){ area.innerHTML=''; return; }
   area.innerHTML=`<div class="section"><div class="section-title"><span>📥 受け取り箱（ミツメルスキャン）</span></div>
-    ${matched.map(({r,s})=>`<div class="intake-banner"><span><strong>${esc(r.name)}</strong>（${esc(r.corp||'')} ${esc(r.office||'')}・受けた日 ${esc((r.savedAt||r.date||'').slice(0,10))}）→ 台帳の ${esc(s.name)} さんの ${nextRound(s.id)}回目</span>
+    ${matched.map(({r,s})=>`<div class="intake-banner"><span><strong>${esc(r.name)}</strong>（${esc(r.corp||'')} ${esc(r.office||'')}・受けた日 ${esc(localDay(r.savedAt||r.date))}）→ 台帳の ${esc(s.name)} さんの ${nextRound(s.id)}回目</span>
       <button class="btn btn-primary btn-sm" onclick="importScan('${esc(r.savedAt)}')">取り込む</button></div>`).join('')}
     ${unmatched.length?`<div class="note">台帳の人と合わない受検が ${unmatched.length}件あります（同じ法人に同じ名前の人がいないか、2人以上いる）。</div>`:''}
   </div>`;
@@ -1138,8 +1172,8 @@ async function moveAnonResults(staffId){
   if(!moving.length||isDemoStaffId(staffId)) return 0;
   const anonId=anonRandomId();
   const rows=moving.map(r=>({
-    anonId, kind:r.kind, round:r.round, takenAt:String(r.takenAt||'').slice(0,10), scores:r.scores||{},
-    facilityType:'不明', roleClass:'不明', consentAt:String(r.consentAnonAt||'').slice(0,10)||null,
+    anonId, kind:r.kind, round:r.round, takenAt:localDay(r.takenAt), scores:r.scores||{},
+    facilityType:'不明', roleClass:'不明', consentAt:r.consentAnonAt?localDay(r.consentAnonAt):null,
   }));
   const cur=await staffCloudGet(ANON_KEY);
   await staffCloudPut(ANON_KEY,{data:[...cur.data,...rows]});

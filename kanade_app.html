@@ -622,6 +622,22 @@ function closeAptitudeImport() {
 // 適性検査データを候補者オブジェクトへ反映する共通処理（FUS-276で受信箱経由の取り込みと共用するため抽出）
 function applyAptitudeData(c, data) {
   let imported = [];
+  // board#618 案の6 4：採用スキャンの点数と型をそのまま持つ（職員台帳の1回目・選考の記録へ送るため）。質問への答えは来ないし持たない
+  if (data && (data.egogram || data.enneagram || data.lsrp)) {
+    const eg = data.egogram || {};
+    c.scanResult = {
+      savedAt: data.savedAt || null,
+      takenAt: data.savedAt || data.date || null,
+      scores: {
+        lsrp: { total: data.lsrp?.total ?? null, levelShort: data.lsrpLevelShort || '' },
+        egogram: { CP: eg.CP ?? null, NP: eg.NP ?? null, A: eg.A ?? null, FC: eg.FC ?? null, AC: eg.AC ?? null, I: eg.I ?? null, U: eg.U ?? null },
+        rc: { 判定: data.rc?.['判定'] || '', RCリスク指標: data.rc?.['RCリスク指標'] ?? null },
+        enneagram: { top3: (data.enneagram?.top3 || []).map(t => ({ type: t.type, name: t.name, score: t.score })), allScores: data.enneagram?.allScores || {} },
+      },
+      consentAnon: !!data.consentAnon,
+      consentAnonAt: data.consentAnon ? (data.consentAnonAt || null) : null,
+    };
+  }
   // エゴグラム：data.egogram.CP/NP/A/FC/AC
   if (data.egogram) {
     let egoImported = false;
@@ -1097,6 +1113,33 @@ function confirmHireAndMoveToHired(id) {
   sendToRoster(id);
 }
 
+// board#618 案の6 4：採用スキャンの結果と面接の評価（案 56行の項目）。氏名・連絡先・給与・紹介料は入れない。
+// 面接官のメモ・AIの文の中に書かれた名前までは止めていない。LSRP は奏で本人の同意（lsrpConsent）がある時だけ
+function interviewEvaluation(c) {
+  const ev = { position: c.position || '', date: c.date || '', interviewer: c.interviewer || '', total: totalOf(c),
+    hunch: c.hunch || '', judgment: c.judgment || '', outcome: c.outcome || '', rejectReason: c.rejectReason || '',
+    aiHypothesis: c.aiHypothesis || '' };
+  SCORE_KEYS.forEach(k => { ev[k] = Number(c[k]) || 0; });
+  ['note_skill','note_comp','note_pote','note_values'].forEach(k => { ev[k] = c[k] || ''; });
+  ['skill','comp','pote','values'].forEach(k => { ev['aiFactCheck_' + k] = c['aiFactCheck_' + k] || ''; });
+  return ev;
+}
+function scanResultForRecord(c) {
+  if (!c.scanResult) return null;
+  const scores = JSON.parse(JSON.stringify(c.scanResult.scores || {}));
+  if (!c.lsrpConsent) delete scores.lsrp;
+  return { kind: 'tekiseiScan', round: 1, takenAt: c.scanResult.takenAt, scores,
+    consentAnon: !!c.scanResult.consentAnon, consentAnonAt: c.scanResult.consentAnonAt || null, srcSavedAt: c.scanResult.savedAt || null };
+}
+function interviewAndScanResults(c) {
+  const list = [];
+  const scan = scanResultForRecord(c);
+  if (scan) list.push(scan);
+  list.push({ kind: 'interview', round: 1, takenAt: c.date || new Date().toISOString().slice(0, 10),
+    evaluation: interviewEvaluation(c), summary: `面接の評価（合計 ${totalOf(c)}点・${c.judgment || ''}）` });
+  return list;
+}
+
 function sendToRoster(id) {
   const c = candidates.find(x=>x.id===id) || cur();
   if (!c) return;
@@ -1111,6 +1154,7 @@ function sendToRoster(id) {
     mei: nameParts.slice(1).join(' ')||'',
     hireDate: c.desiredStartDate || null,
     aptitudeSummary,
+    results: interviewAndScanResults(c),   // board#618 案の6 4：職員の記録の1回目
   };
   let list = [];
   try { list = JSON.parse(localStorage.getItem('kanade_roster_intake')||'[]'); } catch { list = []; }
