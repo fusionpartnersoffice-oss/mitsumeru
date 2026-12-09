@@ -1581,7 +1581,7 @@
   <div class="section">
     <div class="section-title">① 今日のまとめと明日への言葉</div>
     <button class="btn-primary" onclick="generateEvening()" style="margin-bottom:12px;">翌日戦略を生成する</button>
-    <div id="lv-save-notice" style="display:none;margin:-4px 0 12px;padding:8px 10px;border-radius:8px;background:#fff4e0;color:#8a5a00;font-size:13px;line-height:1.6;"><span>LVを保存できませんでした（通信を確かめてください）。</span> <button type="button" class="btn-secondary" onclick="lvRetryPending()" style="padding:4px 10px;font-size:12px;">LVだけ入れ直す</button></div>
+    <div id="lv-save-notice" style="display:none;margin:-4px 0 12px;padding:8px 10px;border-radius:8px;background:#fff4e0;color:#8a5a00;font-size:13px;line-height:1.6;"><span id="lv-save-notice-text">LVを保存できませんでした（通信を確かめてください）。</span> <button type="button" class="btn-secondary" onclick="lvRetryPending()" style="padding:4px 10px;font-size:12px;">LVだけ入れ直す</button></div>
     <div class="loading-text" id="output-loading">Claude が分析中です...</div>
     <div id="output-prev-note" style="display:none;font-size:13px;font-weight:bold;color:var(--text2);margin-bottom:6px;"></div>
     <div class="output-box" id="output-markdown"></div>
@@ -1961,12 +1961,14 @@ function lvRedrawMorningLV() {
   }
 }
 // 開いている日の朝の記録の lv-base が帳面と違えば直す（Vault の日次記録の lv: は朝の記録の lv-base を書くため・board#629 決めの3）。
-// 起点の日より後の日で、朝の記録がある時だけ。保存の仕方は saveMorning と同じ（端末へすぐ・クラウドへは少し待って）
-function lvFixMorningRecord() {
+// 起点の日より後の日で、朝の記録がある時だけ。保存の仕方は saveMorning と同じ（端末へすぐ・クラウドへは少し待って）。
+// その起動でクラウドの朝の記録が読めた時（morningReadOk）だけ動かす。読めていないクラウドの新しい記録を、端末の古い記録で上書きしないため（QA 12:11）。
+// rec は起動時の合流で選ばれた記録（端末とクラウドの新しい方）を渡す。日付の切り替えの途中は動かさない
+function lvFixMorningRecord(rec, morningReadOk) {
+  if (!morningReadOk || _isDateSwitchLoading()) return;
   const l = lvLedgerLoad();
   if (!l || !(targetDate > l.anchorDate)) return;
   const dateAtFix = targetDate;
-  const rec = lsLoad('morning', dateAtFix);
   if (!rec) return;
   const v = lvMorningBase(dateAtFix);
   if (isNaN(v) || parseInt(rec['lv-base'], 10) === v) return;
@@ -1974,20 +1976,45 @@ function lvFixMorningRecord() {
   localStorage.setItem(lsKey('morning', dateAtFix), JSON.stringify(data));
   cloudSaveDebounced('morning', data, dateAtFix);
 }
-// LV を保存できなかった締め（日付とポモ×10）を覚えておき、知らせを出す。開き直しても残す
+// LV を保存できなかった締めを、日ごとに覚えておき（{日付: ポモ×10}）、知らせを出す。開き直しても残す
 const LV_PENDING_KEY = 'mitsumeru_private_lv_pending';
-function lvShowNotice(show) {
+const LV_NOTICE_TEXT = 'LVを保存できませんでした（通信を確かめてください）。';
+function lvShowNotice(show, text) {
   const n = document.getElementById('lv-save-notice');
   if (n) n.style.display = show ? 'block' : 'none';
+  const t = document.getElementById('lv-save-notice-text');
+  if (t) t.textContent = text || LV_NOTICE_TEXT;
 }
 function lvPendingLoad() {
-  try { const p = JSON.parse(localStorage.getItem(LV_PENDING_KEY) || 'null'); return (p && p.date && typeof p.pts === 'number') ? p : null; } catch (e) { return null; }
+  try {
+    const p = JSON.parse(localStorage.getItem(LV_PENDING_KEY) || 'null');
+    if (!p || typeof p !== 'object') return {};
+    const out = {};
+    Object.keys(p).forEach(k => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof p[k] === 'number') out[k] = p[k]; });
+    return out;
+  } catch (e) { return {}; }
 }
-// 「LVだけ入れ直す」：クラウドを読み直して、締めた日の欄だけを入れる（AI は使わない）。別の日を開いていても締めた日に入れる
+function lvPendingSave(p) {
+  if (Object.keys(p).length) localStorage.setItem(LV_PENDING_KEY, JSON.stringify(p));
+  else localStorage.removeItem(LV_PENDING_KEY);
+}
+function lvHasPending() { return Object.keys(lvPendingLoad()).length > 0; }
+// 「LVだけ入れ直す」：クラウドを読み直して、待っている日を古い順に全部入れる（AI は使わない）。開いている日ではなく、締めた日に入れる。
+// 保存できた日から消す。全部入ったら知らせを消す。失敗したら、押した時刻を入れた文に変える
 async function lvRetryPending() {
-  const p = lvPendingLoad();
-  if (!p) { lvShowNotice(false); return; }
-  await lvCloseDay(p.date, p.pts);
+  const dates = Object.keys(lvPendingLoad()).sort();
+  if (!dates.length) { lvShowNotice(false); return; }
+  for (const d of dates) {
+    const p = lvPendingLoad();
+    if (p[d] === undefined) continue;
+    const ok = await lvCloseDay(d, p[d]);
+    if (!ok) {
+      const now = new Date();
+      const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      lvShowNotice(true, LV_NOTICE_TEXT + hm + ' にもう一度試しましたが、まだ読めません。');
+      break;
+    }
+  }
   lvRedrawMorningLV();
   calcAutoCount();
 }
@@ -1999,7 +2026,7 @@ async function lvCloseDay(date, pts) {
   const l = ready ? lvLedgerLoad() : null;
   if (!l) {
     // 同期の印（sync-status）はほかの保存がすぐ上書きするので使わない。ボタンの下に、保存できるまで出しておく
-    try { localStorage.setItem(LV_PENDING_KEY, JSON.stringify({ date, pts, at: Date.now() })); } catch (e) {}
+    try { const p = lvPendingLoad(); p[date] = pts; lvPendingSave(p); } catch (e) {}
     lvShowNotice(true);
     return false;
   }
@@ -2007,7 +2034,8 @@ async function lvCloseDay(date, pts) {
   lvLedgerStore(l);
   cloudSaveGlobal('lv', lvLedgerPlain(l));
   const pend = lvPendingLoad();
-  if (pend && pend.date === date) { localStorage.removeItem(LV_PENDING_KEY); lvShowNotice(false); }
+  if (pend[date] !== undefined) { delete pend[date]; lvPendingSave(pend); }
+  if (!Object.keys(pend).length) lvShowNotice(false);
   return true;
 }
 
@@ -2503,8 +2531,8 @@ window.addEventListener('DOMContentLoaded', async function() {
   // board#629：大きい方を採るのをやめ、日ごとの帳面で合わせる（初めての時は一度だけ移す）
   await lvSyncLedger(stLV);
   lvRedrawMorningLV();
-  lvFixMorningRecord();
-  lvShowNotice(!!lvPendingLoad());
+  lvFixMorningRecord(bestMorning, stMorning.ok);
+  lvShowNotice(lvHasPending());
   calcAutoCount();
 
   // 出力・CSV をKVから復元（別端末同期）
