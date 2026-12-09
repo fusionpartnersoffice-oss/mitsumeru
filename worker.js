@@ -244,6 +244,21 @@ export default {
       }
     }
 
+    // board#618（2026-12-10・設計の案 第2版 3章・6の7）：職員の記録（名前の表・結果の表）と選考の記録（不採用の人）は、
+    // 読み書きとも鍵が要る。90日の期限を付けない（消すのは道具の「退職で消す」と「不採用から3年」）。
+    // 選考の記録は1つの値の上限（25MiB）を越えないよう、不採用を決めた年ごとのキーに分ける。
+    // キーの名前：staff_names・staff_results・senko_records_YYYY。似た名前で鍵なしに書かれないよう、staff_・senko_ で始まるキーは全部ここで守る
+    const isStaffRecordKey = key.startsWith('staff_') || key.startsWith('senko_');
+    if (isStaffRecordKey) {
+      const token = url.searchParams.get('token');
+      if (!env.PRIVATE_ACCESS_TOKEN || token !== env.PRIVATE_ACCESS_TOKEN) {
+        return new Response(JSON.stringify({ error: 'staff records require a valid token' }), {
+          status: 401,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
     // board#617（2026-12-08・設計の決め(b)）：X投稿の在庫（hassin_*）は fusionos-x-poster と同じKVにあるが、
     // この窓口では鍵があっても読み書きさせない（在庫の出し入れは x-poster の窓口だけ）。
     if (key.startsWith('hassin_')) {
@@ -307,8 +322,9 @@ export default {
         await backupBeforeShrink(env, key, body);
       }
 
-      // KV保存（TTL: 90日 = 7776000秒）
-      await getKV(env).put(key, body, { expirationTtl: 7776000 });
+      // KV保存（TTL: 90日 = 7776000秒）。board#618：職員の記録・選考の記録は期限を付けない
+      if (isStaffRecordKey) await getKV(env).put(key, body);
+      else await getKV(env).put(key, body, { expirationTtl: 7776000 });
 
       return new Response(JSON.stringify({ ok: true }), {
         status: 200,
