@@ -310,7 +310,6 @@
   <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
     <button class="btn btn-primary btn-sm" onclick="exportCSV()">⬇️ CSVダウンロード</button>
     <button class="btn btn-success btn-sm" onclick="sendRosterToKanadeRoster()">📇 全員を職員台帳へ送る</button>
-    <button class="btn btn-secondary btn-sm" onclick="exportRosterJSON()" title="非推奨：職員台帳を経由しない直接連携です">📤 凪システムへ直接エクスポート（非推奨）</button>
     <button class="btn btn-danger btn-sm" onclick="clearRoster()">🗑️ 全件削除</button>
   </div>
 
@@ -936,23 +935,6 @@ function sendRosterToKanadeRoster() {
   localStorage.setItem('kanade_roster_intake', JSON.stringify(intake));
   alert(roster.length + '名分を職員台帳へ引き継ぎました。kanade_roster.htmlを開いてください。\n（診断結果自体は各受検者の結果画面「📇 職員台帳へコピー」から個別に貼り付けてください）');
   window.open('./kanade_roster.html', '_blank');
-}
-
-function exportRosterJSON() {
-  const roster = loadRoster();
-  if (!roster.length) { alert('エクスポートするデータがありません。'); return; }
-  const json = JSON.stringify(roster, null, 2);
-  navigator.clipboard.writeText(json).then(() => {
-    alert('✅ ' + roster.length + '件のデータをクリップボードにコピーしました。\n凪システムの「ミツメルスキャン一括インポート」に貼り付けてください。');
-  }).catch(() => {
-    const ta = document.createElement('textarea');
-    ta.value = json;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    alert('✅ ' + roster.length + '件のデータをクリップボードにコピーしました。');
-  });
 }
 
 function clearRoster() {

@@ -887,7 +887,7 @@ tr:hover td{background:rgba(79,195,247,0.03);}
     <div class="modal-title">📥 データインポート</div>
     <p style="font-size:0.78rem;color:var(--sub);margin-bottom:10px;">
       各診断ツールの「📤 凪システムへ一括エクスポート」でコピーしたJSONをここに貼り付けてください。<br>
-      採用スキャン・TAスキャン・PMスキャン、どのデータでも<strong>自動判別</strong>してインポートします。
+      TAスキャン・PMスキャンのデータを<strong>自動判別</strong>してインポートします。ミツメルスキャン・採用スキャンの結果は、職員台帳から取り込みます（「🔄 診断データを同期」）。
     </p>
     <textarea id="unified-import-ta" rows="8" style="width:100%;font-size:0.72rem;font-family:monospace;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);resize:vertical;" placeholder="JSONをここに貼り付けてください"></textarea>
     <div id="unified-preview" style="margin-top:8px;font-size:0.78rem;"></div>
@@ -2703,14 +2703,15 @@ function previewUnifiedImport(){
   const counts={mitsumeru:0,ta:0,pm:0,unknown:0};
   arr.forEach(r=>{ counts[detectItemType(r)]++; });
   const lines=[];
-  if(counts.mitsumeru) lines.push(`<span style="color:var(--accent2);">📋 採用スキャン: ${counts.mitsumeru}件</span>（スタッフ新規登録）`);
+  // board#618（12/10 設計の決め）：ミツメルスキャン・採用スキャンの分は、職員台帳を通さずに登録しない
+  if(counts.mitsumeru) lines.push(`<span style="color:var(--warn);">⚠️ ミツメルスキャン・採用スキャン: ${counts.mitsumeru}件（ここでは取り込みません。職員台帳から取り込んでください）</span>`);
   if(counts.ta)        lines.push(`<span style="color:var(--accent2);">🧭 TAスキャン: ${counts.ta}件</span>（Task/Social/KSA 更新）`);
   if(counts.pm)        lines.push(`<span style="color:var(--accent2);">🎯 PMスキャン: ${counts.pm}件</span>（P/M 更新）`);
   if(counts.unknown)   lines.push(`<span style="color:var(--warn);">⚠️ 判別不明: ${counts.unknown}件（スキップ）</span>`);
   el.innerHTML=`<div style="background:var(--surface);border-radius:6px;padding:10px;border:1px solid var(--border);">
     <div style="margin-bottom:6px;font-weight:bold;">✅ ${arr.length}件 を検出しました</div>
     ${lines.map(l=>`<div style="font-size:0.78rem;margin-bottom:4px;">${l}</div>`).join('')}
-    <div style="font-size:0.71rem;color:var(--sub);margin-top:6px;">⚠️ 採用スキャンは新規登録、TA・PMは同名スタッフへの上書き更新です。</div>
+    <div style="font-size:0.71rem;color:var(--sub);margin-top:6px;">⚠️ TA・PMは同じ法人の同名スタッフへの上書き更新です。</div>
   </div>`;
 }
 
@@ -2850,38 +2851,11 @@ function executeUnifiedImport(){
   const taItems=arr.filter(r=>detectItemType(r)==='ta');
   const pmItems=arr.filter(r=>detectItemType(r)==='pm');
 
-  const total=mitsuItems.length+taItems.length+pmItems.length;
-  if(!total){ alert('インポートできるデータが見つかりませんでした'); return; }
+  const total=taItems.length+pmItems.length;
+  if(!total){ alert(mitsuItems.length?'ミツメルスキャン・採用スキャンの結果は、ここでは取り込みません。職員台帳から取り込んでください（凪の「🔄 診断データを同期」）。':'インポートできるデータが見つかりませんでした'); return; }
   if(!confirm(`${total}件のデータをインポートします。よろしいですか？`)) return;
 
-  let mitsuCreated=0,mitsuSkipped=0,taUpdated=0,taNotFound=0,pmUpdated=0,pmNotFound=0,noCorp=0;
-
-  // ── 採用スキャン（新規登録）──
-  if(mitsuItems.length){
-    const allStaff=getAllStaff();
-    mitsuItems.forEach(r=>{
-      const name=(r.name||'').trim();
-      if(!name){ mitsuSkipped++; return; }
-      const corpId=findOrCreateCorp(r.corp||'');
-      const officeId=findOrCreateOffice(corpId,r.office||'');
-      if(!officeId){ mitsuSkipped++; return; }
-      const dup=allStaff.find(s=>s.name===name&&s.officeId===officeId);
-      if(dup){ mitsuSkipped++; return; }
-      const ego=r.egogram||{};
-      const enn=mapEnnType(r);
-      const lsrpTotal=n(r.lsrp?.total);
-      const lsrpShort=r.lsrpLevelShort||getLSRPLabel(lsrpTotal).short;
-      allStaff.push({
-        id:uid(),corpId,officeId,name,role:'一般職',
-        task:0,social:0,p:0,m:0,ksa:0,
-        ego:{CP:n(ego.CP),NP:n(ego.NP),A:n(ego.A),FC:n(ego.FC),AC:n(ego.AC)},
-        enn,lsrp:lsrpTotal>0?{total:lsrpTotal,levelShort:lsrpShort}:null,
-        importedFrom:'mitsumeru_scan',importedAt:new Date().toISOString()
-      });
-      mitsuCreated++;
-    });
-    save('nagi_staff',allStaff);
-  }
+  let taUpdated=0,taNotFound=0,pmUpdated=0,pmNotFound=0,noCorp=0;
 
   // ── TAスキャン（上書き更新）──
   if(taItems.length){
@@ -2930,11 +2904,11 @@ function executeUnifiedImport(){
   closeModal('modal-bulk-import');
 
   const msg=[
-    mitsuItems.length?`📋 採用スキャン：登録 ${mitsuCreated}件 / スキップ ${mitsuSkipped}件`:'',
+    mitsuItems.length?`⚠️ ミツメルスキャン・採用スキャン：${mitsuItems.length}件は取り込みませんでした（職員台帳から取り込んでください）`:'',
     taItems.length?`🧭 TAスキャン：更新 ${taUpdated}件 / 未マッチ ${taNotFound}件`:'',
     pmItems.length?`🎯 PMスキャン：更新 ${pmUpdated}件 / 未マッチ ${pmNotFound}件`:'',
   ].filter(Boolean).join('\n')+(noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:'');
-  alert(`✅ インポート完了\n\n${msg}${taNotFound+pmNotFound>0?'\n\n💡 未マッチは採用スキャンを先にインポートしてからTA/PMを再インポートしてください。':''}`);
+  alert(`✅ インポート完了\n\n${msg}${taNotFound+pmNotFound>0?'\n\n💡 未マッチは、先に職員台帳から取り込んで（「🔄 診断データを同期」）から、TA/PMを再インポートしてください。':''}`);
 }
 
 function previewPMImport(){
