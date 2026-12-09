@@ -1581,6 +1581,7 @@
   <div class="section">
     <div class="section-title">① 今日のまとめと明日への言葉</div>
     <button class="btn-primary" onclick="generateEvening()" style="margin-bottom:12px;">翌日戦略を生成する</button>
+    <div id="lv-save-notice" style="display:none;margin:-4px 0 12px;padding:8px 10px;border-radius:8px;background:#fff4e0;color:#8a5a00;font-size:13px;line-height:1.6;"><span>LVを保存できませんでした（通信を確かめてください）。</span> <button type="button" class="btn-secondary" onclick="lvRetryPending()" style="padding:4px 10px;font-size:12px;">LVだけ入れ直す</button></div>
     <div class="loading-text" id="output-loading">Claude が分析中です...</div>
     <div id="output-prev-note" style="display:none;font-size:13px;font-weight:bold;color:var(--text2);margin-bottom:6px;"></div>
     <div class="output-box" id="output-markdown"></div>
@@ -1947,6 +1948,49 @@ async function lvSyncLedger(st) {
   if (!kvL || JSON.stringify(lvLedgerPlain(l)) !== JSON.stringify(kvL)) cloudSaveGlobal('lv', lvLedgerPlain(l));
   return true;
 }
+// 帳面が変わった後（移し・合流）に、先に描いた朝タブの LV 欄を描き直す（board#629 QA 差し戻し2）
+function lvRedrawMorningLV() {
+  if (!lvLedgerLoad()) return;
+  const e = document.getElementById('lv-val');
+  if (e) e.textContent = formatLV(lvMorningBase(targetDate));
+  // 夜の締めのカードが出ていれば、それも描き直す（保存はしない）
+  const box = document.getElementById('hpmp-close-result');
+  if (box && box.style.display !== 'none') {
+    const c = computeDayClose();
+    if (c.hasMorning) renderDayClose(c, c.endHP, c.endMP);
+  }
+}
+// 開いている日の朝の記録の lv-base が帳面と違えば直す（Vault の日次記録の lv: は朝の記録の lv-base を書くため・board#629 決めの3）。
+// 起点の日より後の日で、朝の記録がある時だけ。保存の仕方は saveMorning と同じ（端末へすぐ・クラウドへは少し待って）
+function lvFixMorningRecord() {
+  const l = lvLedgerLoad();
+  if (!l || !(targetDate > l.anchorDate)) return;
+  const dateAtFix = targetDate;
+  const rec = lsLoad('morning', dateAtFix);
+  if (!rec) return;
+  const v = lvMorningBase(dateAtFix);
+  if (isNaN(v) || parseInt(rec['lv-base'], 10) === v) return;
+  const data = { ...rec, 'lv-base': v, _ts: Date.now() };
+  localStorage.setItem(lsKey('morning', dateAtFix), JSON.stringify(data));
+  cloudSaveDebounced('morning', data, dateAtFix);
+}
+// LV を保存できなかった締め（日付とポモ×10）を覚えておき、知らせを出す。開き直しても残す
+const LV_PENDING_KEY = 'mitsumeru_private_lv_pending';
+function lvShowNotice(show) {
+  const n = document.getElementById('lv-save-notice');
+  if (n) n.style.display = show ? 'block' : 'none';
+}
+function lvPendingLoad() {
+  try { const p = JSON.parse(localStorage.getItem(LV_PENDING_KEY) || 'null'); return (p && p.date && typeof p.pts === 'number') ? p : null; } catch (e) { return null; }
+}
+// 「LVだけ入れ直す」：クラウドを読み直して、締めた日の欄だけを入れる（AI は使わない）。別の日を開いていても締めた日に入れる
+async function lvRetryPending() {
+  const p = lvPendingLoad();
+  if (!p) { lvShowNotice(false); return; }
+  await lvCloseDay(p.date, p.pts);
+  lvRedrawMorningLV();
+  calcAutoCount();
+}
 // 締め：その日の欄を置き換える（足さない）。起点の日までは base に入っているので変えない。
 // 先にクラウドを読んで合わせる。読めなければ LV を保存せず知らせる（移す前の合計を戻せなくしないため）。戻り値：保存したら true
 async function lvCloseDay(date, pts) {
@@ -1954,13 +1998,16 @@ async function lvCloseDay(date, pts) {
   const ready = st.ok ? await lvSyncLedger(st) : false;   // 読めない時は、帳面が端末にあっても保存しない
   const l = ready ? lvLedgerLoad() : null;
   if (!l) {
-    const el = document.getElementById('sync-status');
-    if (el) { clearTimeout(el._timer); el.textContent = 'LVを保存できませんでした。通信を確かめて、もう一度『翌日戦略を生成』を押してください'; el.className = 'sync-badge sync-warn'; }
+    // 同期の印（sync-status）はほかの保存がすぐ上書きするので使わない。ボタンの下に、保存できるまで出しておく
+    try { localStorage.setItem(LV_PENDING_KEY, JSON.stringify({ date, pts, at: Date.now() })); } catch (e) {}
+    lvShowNotice(true);
     return false;
   }
   if (date > l.anchorDate) l.days[date] = { pts, ts: Date.now() };
   lvLedgerStore(l);
   cloudSaveGlobal('lv', lvLedgerPlain(l));
+  const pend = lvPendingLoad();
+  if (pend && pend.date === date) { localStorage.removeItem(LV_PENDING_KEY); lvShowNotice(false); }
   return true;
 }
 
@@ -2455,6 +2502,9 @@ window.addEventListener('DOMContentLoaded', async function() {
   }
   // board#629：大きい方を採るのをやめ、日ごとの帳面で合わせる（初めての時は一度だけ移す）
   await lvSyncLedger(stLV);
+  lvRedrawMorningLV();
+  lvFixMorningRecord();
+  lvShowNotice(!!lvPendingLoad());
   calcAutoCount();
 
   // 出力・CSV をKVから復元（別端末同期）
