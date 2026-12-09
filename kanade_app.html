@@ -1395,7 +1395,7 @@ function migrateLegacyJudgmentData() {
 // ════════════════════════════════════════════════════
 //  board#618 案の6 4・6-3・7：不採用の人の選考の記録（kanade_senko.js と一緒に使う）
 //  - 不採用にした日（rejectedAt）を持ち、senko_records_その年 へ鍵ありで送る。不採用を取り消したら消す
-//  - 中身：氏名・応募の職種・採用スキャンの結果・面接の評価（案 56行）・不採用の理由・ブラックリストの欄。
+//  - 中身：氏名・応募の職種・採用スキャンの結果・面接の評価（案 56行）・不採用の理由。ブラックリストの欄は送らない（端末だけ）。
 //    連絡先・給与・紹介料は入れない
 //  - 不採用の日が分からない人：面接日 → 記録の最後の更新日 → この版を初めて開いた日（どれを使ったかを rejectDateSource に持つ）
 //  - 開いた時：送れていない人を送る → 3年の掃除 → 不採用から1年たち、送れたと確かめた人は端末から外す
@@ -1412,7 +1412,7 @@ function senkoRecordOf(c) {
   return { senkoId: c.senkoId, name: c.name || '', position: c.position || '',
     rejectedAt: c.rejectedAt, rejectDateSource: c.rejectDateSource || '',
     scan: scanResultForRecord(c), interview: interviewEvaluation(c),
-    rejectReason: c.rejectReason || '', isBlacklisted: !!c.isBlacklisted, blacklistNote: c.blacklistNote || '',
+    rejectReason: c.rejectReason || '',   // ブラックリストの欄はクラウドへ送らない（端末だけ・設計 issuecomment-7569660676）
     updatedAt: new Date().toISOString() };
 }
 function touchCandidate(c) {
@@ -1495,9 +1495,10 @@ async function senkoStartup() {
     } catch (e) {}
   }
   const removed3y = removedSet.size;
-  // 6. 不採用から1年たち、クラウドへ送れたと確かめた人は端末から外す（見る時はその年のキーから読む）
+  // 6. 不採用から1年たち、クラウドへ送れたと確かめた人は端末から外す（見る時はその年のキーから読む）。
+  //    ブラックリストの印がある人は外さない（印はクラウドに無いので、3年まで端末に置く）
   const oneYear = c => { const d = KanadeSenko.localDay(c.rejectedAt); return d && (Number(d.slice(0, 4)) + 1) + d.slice(4) <= now; };
-  candidates = candidates.filter(c => !(c.judgment === '不採用' && !isDemoCandidate(c) && c.senkoSentAt && !c.senkoDirty && oneYear(c)));
+  candidates = candidates.filter(c => !(c.judgment === '不採用' && !isDemoCandidate(c) && !c.isBlacklisted && c.senkoSentAt && !c.senkoDirty && oneYear(c)));
   if (!candidates.find(c => c.id === currentId)) currentId = null;
   save();
   if (removed3y) {
@@ -1515,7 +1516,7 @@ async function showOldSenko() {
   try {
     const list = (await KanadeSenko.readYear(year)).filter(r => !candidates.some(c => c.senkoId === r.senkoId));
     area.innerHTML = list.length
-      ? list.map(r => `<div class="cand-item"><div><div class="nm">${r.isBlacklisted ? '🚫 ' : ''}${esc(r.name)}</div><div class="meta">${esc(r.position) || '—'} · 不採用 ${esc(r.rejectedAt)} · ${esc(r.rejectReason) || '—'}</div></div></div>`).join('')
+      ? list.map(r => `<div class="cand-item"><div><div class="nm">${esc(r.name)}</div><div class="meta">${esc(r.position) || '—'} · 不採用 ${esc(r.rejectedAt)} · ${esc(r.rejectReason) || '—'}</div></div></div>`).join('')
       : '<div class="empty">この年に端末から外した不採用の記録はありません。</div>';
   } catch (e) { area.innerHTML = '<div class="empty">読めませんでした。通信を確かめてください。</div>'; }
 }
