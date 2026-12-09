@@ -2493,12 +2493,22 @@ window.addEventListener('DOMContentLoaded', async function() {
   let _autoClearedAny = false;
   const _autoClearIfEmpty = (status, type, hadLocalData) => {
     if (status.ok && !status.authFailed && !status.value && hadLocalData) {
+      if (cloudUnsentHas(type)) return;   // board#637：まだ送れていない記録は消さない（下で送る）
       localStorage.removeItem(lsKey(type));
       _autoClearedAny = true;
     }
   };
   _autoClearIfEmpty(stMorning, 'morning', !!lsMorning);
   _autoClearIfEmpty(stEvening, 'evening', !!lsEvening);
+  // board#637：送信待ちの印がある記録は、クラウドが読めた時にクラウドへ送る。
+  // クラウドの方が新しければ（別の端末で書いた・閉じる時の送り出しが届いた）、送らずに印だけ外す
+  const _sendUnsent = (status, type, lsRec) => {
+    if (!status.ok || status.authFailed || !lsRec || !cloudUnsentHas(type)) return;
+    if (status.value && newerOf(lsRec, status.value) !== lsRec) { cloudUnsentClear(type); return; }
+    cloudSave(type, lsRec, targetDate, { keepalive: true });
+  };
+  _sendUnsent(stMorning, 'morning', lsMorning);
+  _sendUnsent(stEvening, 'evening', lsEvening);
 
   const bestMorning = newerOf(lsMorning, kvMorning);
   if (bestMorning !== lsMorning && kvMorning) {
@@ -2620,6 +2630,8 @@ async function forceSyncFromCloud() {
   let clearedAny = false;
   const clearIfEmpty = (result, type) => {
     if (result.ok && !result.authFailed && !result.value) {
+      // board#637：まだ送れていない記録は消さず、クラウドへ送る
+      if (cloudUnsentHas(type)) { const rec = lsLoad(type); if (rec) cloudSave(type, rec, targetDate); else cloudUnsentClear(type); return; }
       localStorage.removeItem(lsKey(type));
       clearedAny = true;
     }

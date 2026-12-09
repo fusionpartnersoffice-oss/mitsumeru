@@ -50,30 +50,72 @@ if (isTestMode()) {
 // 安全装置①（2026-07-03）：プライベート版はKV側も'private_'（テストモード時は'test_'）
 // プレフィックスの専用キー空間を使う。本番mitsumeru_app.htmlと物理的にキーが分離されているため、
 // 安全装置②（isProductionHostガード）はこのファイルでは不要。
-async function cloudSave(type, data, date) {
+// board#637（2026-12-09）：まだクラウドへ送れていない端末の記録に「送信待ち」の印を付ける。
+// 起動時・「クラウドと同期」の「クラウドに無いので端末も消す」掃除（2026-08-01）は、印の付いた記録を消さずにクラウドへ送る。
+// 印は cloudSaveDebounced で付け、cloudSave が成功し、その記録の次の送信が待っていない時に外す。失敗したら残す
+const CLOUD_UNSENT_KEY = 'mitsumeru_private_cloud_unsent';
+function _cloudUnsentId(type, date) { return kvPrefix() + type + '_' + (date || targetDate); }
+function _cloudUnsentLoad() {
+  try { const m = JSON.parse(localStorage.getItem(CLOUD_UNSENT_KEY) || '{}'); return (m && typeof m === 'object') ? m : {}; } catch (e) { return {}; }
+}
+function _cloudUnsentStore(m) {
+  try { if (Object.keys(m).length) localStorage.setItem(CLOUD_UNSENT_KEY, JSON.stringify(m)); else localStorage.removeItem(CLOUD_UNSENT_KEY); } catch (e) {}
+}
+function cloudUnsentMark(type, date) { const m = _cloudUnsentLoad(); m[_cloudUnsentId(type, date)] = Date.now(); _cloudUnsentStore(m); }
+function cloudUnsentClear(type, date) { const m = _cloudUnsentLoad(); delete m[_cloudUnsentId(type, date)]; _cloudUnsentStore(m); }
+function cloudUnsentHas(type, date) { return !!_cloudUnsentLoad()[_cloudUnsentId(type, date)]; }
+
+// 戻り値：保存できたら true（board#637 で足した。ほかの呼び出し元は戻り値を使わない）。
+// opts.keepalive：ページを閉じる時の送り出しで使う（閉じた後も送信を続けさせる）
+async function cloudSave(type, data, date, opts) {
   const key = kvPrefix() + type + '_' + (date || targetDate);
   showSyncStatus('saving');
   try {
     const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(key)}&token=${encodeURIComponent(getPrivateToken())}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({...data, _ts: Date.now()})
+      body: JSON.stringify({...data, _ts: Date.now()}),
+      keepalive: !!(opts && opts.keepalive)
     });
-    if (res.ok) { showSyncStatus('synced'); }
-    else { showSyncStatus('failed'); }
+    if (res.ok) {
+      if (!_cloudSaveDebounceTimers[type + '_' + (date || targetDate)]) cloudUnsentClear(type, date);
+      showSyncStatus('synced');
+      return true;
+    }
+    showSyncStatus('failed');
   } catch(e) {
     showSyncStatus(navigator.onLine ? 'failed' : 'offline');
   }
+  return false;
 }
 
 // 朝夜タブの自由記述欄は1文字入力ごとにcloudSaveが発火しKV書き込みが過多になるため、
 // 入力停止後1.5秒待ってから最後の内容のみ書き込む（localStorageは即時保存のまま変更なし）
 const _cloudSaveDebounceTimers = {};
+const _cloudSavePending = {};
 function cloudSaveDebounced(type, data, date, delay = 1500) {
   const key = type + '_' + (date || targetDate);
+  cloudUnsentMark(type, date);
   clearTimeout(_cloudSaveDebounceTimers[key]);
-  _cloudSaveDebounceTimers[key] = setTimeout(() => cloudSave(type, data, date), delay);
+  _cloudSavePending[key] = { type, data, date };
+  _cloudSaveDebounceTimers[key] = setTimeout(() => {
+    delete _cloudSaveDebounceTimers[key];
+    delete _cloudSavePending[key];
+    cloudSave(type, data, date);
+  }, delay);
 }
+// board#637：ページを閉じる・隠れる時に、1.5秒を待っている送信をすぐ送る（届かないこともあるので、上の印が本体）
+function cloudSaveFlushPending() {
+  Object.keys(_cloudSavePending).forEach(key => {
+    const p = _cloudSavePending[key];
+    clearTimeout(_cloudSaveDebounceTimers[key]);
+    delete _cloudSaveDebounceTimers[key];
+    delete _cloudSavePending[key];
+    cloudSave(p.type, p.data, p.date, { keepalive: true });
+  });
+}
+window.addEventListener('pagehide', cloudSaveFlushPending);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cloudSaveFlushPending(); });
 
 // 戻り値：保存できたら true、できなければ false（2026-11-16・HbA1cの保存結果を画面に出すため。ほかの呼び出し元は戻り値を使わない）
 async function cloudSaveGlobal(type, data) {
