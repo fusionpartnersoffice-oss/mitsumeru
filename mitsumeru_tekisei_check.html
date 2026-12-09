@@ -150,7 +150,6 @@
 <header>
   <div style="width:28px;height:28px;background:linear-gradient(135deg,#4fc3f7,#1565c0);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;">🔍</div>
   <h1>採用スキャン <span style="font-size:0.68rem;font-weight:400;color:var(--sub);">v0.3 | Fusion Partners</span></h1>
-  <button class="header-nav-btn" onclick="sendAllToAdmin()" style="background:var(--accent2);color:#000;border-color:var(--accent2);font-weight:700;">📤 データを送る</button>
   <button class="header-nav-btn" onclick="showRoster()">📋 受検者一覧</button>
   <button class="header-nav-btn" id="admin-login-btn" onclick="promptAdminLogin()">🔑 管理者ログイン</button>
 </header>
@@ -259,12 +258,10 @@
     <div class="result-card" id="enneagram-result"></div>
   </div>
 
-  <!-- 受験者向け：送信ボタンのみ -->
+  <!-- 受験者向け：受け取り箱への保存の結果だけを出す（board#618 案の6 1：送るボタンと凪へのリンクは外した） -->
   <div id="send-section" style="text-align:center;padding:24px 16px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px;">
     <div style="font-size:1.1rem;font-weight:bold;color:var(--fg);margin-bottom:8px;">✅ 診断が完了しました</div>
-    <div style="font-size:0.85rem;color:var(--sub);margin-bottom:20px;">下のボタンを押して、担当者に診断データを送信してください。</div>
-    <button class="btn btn-success" onclick="sendToAdmin()" style="font-size:1rem;padding:12px 32px;border-radius:30px;letter-spacing:1px;">📤 担当者に送信する</button>
-    <div id="send-ok" style="display:none;margin-top:16px;font-size:0.95rem;color:var(--accent2);">✓ 送信しました。ありがとうございました。</div>
+    <div id="send-ok" style="margin-top:8px;font-size:0.95rem;color:var(--sub);">結果を担当者へ送っています…</div>
   </div>
 
   <!-- 管理者向け：詳細データ（デフォルト非表示） -->
@@ -491,9 +488,7 @@ const ADMIN_UNLOCK_KEY = 'mitsumeru_tekisei_admin_unlocked';
 const ADMIN_PASSWORD_HASH = '30e1781cf093ce91f83119ea391272d9b53241a2e02010219ece97162d42fd0b';
 let IS_ADMIN = new URLSearchParams(location.search).get('admin') === '1' || localStorage.getItem(ADMIN_UNLOCK_KEY) === '1';
 function applyModeVisibility(){
-  const sendBtn = document.querySelector('.header-nav-btn[onclick="sendAllToAdmin()"]');
   const rosterBtn = document.querySelector('.header-nav-btn[onclick="showRoster()"]');
-  if (sendBtn) sendBtn.style.display = IS_ADMIN ? '' : 'none';
   if (rosterBtn) rosterBtn.style.display = IS_ADMIN ? '' : 'none';
   const loginBtn = document.getElementById('admin-login-btn');
   if (loginBtn) loginBtn.style.display = IS_ADMIN ? 'none' : '';
@@ -763,13 +758,18 @@ const CLOUD_ROSTER_KEY = 'scan_tekisei_roster';
 async function cloudSaveRoster(roster, withToken) {
   try {
     const t = withToken ? (localStorage.getItem('mitsumeru_scan_access_token') || '').trim() : '';
-    await fetch(`${SYNC_URL}?key=${encodeURIComponent(CLOUD_ROSTER_KEY)}` + (t ? `&token=${encodeURIComponent(t)}` : ''), {
+    const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(CLOUD_ROSTER_KEY)}` + (t ? `&token=${encodeURIComponent(t)}` : ''), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data: roster, _ts: Date.now() }),
     });
+    // board#618 案の6 1：受け取り箱へ入ったかを、応答の ok で返す（受検者の画面の「届きました」はこれで決める）
+    if (!res.ok) return false;
+    const j = await res.json().catch(() => null);
+    return !!(j && j.ok);
   } catch (e) {
     // オフライン等での失敗はローカル保存を妨げない（クラウド同期は追加機能のため）
+    return false;
   }
 }
 
@@ -851,7 +851,12 @@ function autoSaveToRoster() {
   if (roster.some(r => r.savedAt === lastResult.savedAt)) return;
   roster.unshift(lastResult);
   localStorage.setItem(ROSTER_KEY, JSON.stringify(roster));
-  cloudSaveRoster(roster);
+  const msg = document.getElementById('send-ok');
+  cloudSaveRoster(roster).then(ok => {
+    if (!msg) return;
+    msg.textContent = ok ? '結果は担当者に届きました' : '届きませんでした。担当者に伝えてください';
+    msg.style.color = ok ? 'var(--accent2)' : 'var(--danger)';
+  });
 }
 
 function saveToRoster() {
@@ -930,25 +935,10 @@ function renderRoster() {
       <td>${r.ennTop2 || r.enneagram?.top3?.[1]?.name?.split('｜')?.[1] || ''}</td>
       <td>${r.ennTop3 || r.enneagram?.top3?.[2]?.name?.split('｜')?.[1] || ''}</td>
       <td style="white-space:nowrap;">
-        <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();sendOneToNagi(${globalIdx})" style="margin-right:4px;font-size:0.65rem;">凪へ送る</button>
         <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteEntry(${globalIdx})" style="font-size:0.65rem;">削除</button>
       </td>
     </tr>`;
   }).join('');
-}
-
-function sendOneToNagi(idx) {
-  const roster = loadRoster();
-  const r = roster[idx];
-  if (!r) return;
-  const existing = JSON.parse(localStorage.getItem('nagi_candidates') || '[]');
-  if (existing.some(c => c.savedAt === r.savedAt)) {
-    alert(`${r.name} はすでに候補者リストに送信済みです`);
-    return;
-  }
-  existing.unshift({ ...r, sentAt: new Date().toISOString(), source: 'mitsumeru' });
-  localStorage.setItem('nagi_candidates', JSON.stringify(existing));
-  alert(`${r.name} を凪システムの候補者リストに送りました`);
 }
 
 function deleteEntry(idx) {
@@ -1070,107 +1060,6 @@ function exportCSV() {
   a.href = URL.createObjectURL(blob);
   a.download = 'mitsumeru_scan_' + new Date().toISOString().split('T')[0] + '.csv';
   a.click();
-}
-
-// ═══════════════════════════════════════════════
-// 管理者への送信（URL経由）
-// ═══════════════════════════════════════════════
-
-function sendToAdmin(){
-  if(!lastResult){ alert('診断データがありません'); return; }
-
-  // コンパクトなデータに変換
-  const compact = {
-    t: 'm',
-    n: lastResult.name,
-    c: lastResult.corp,
-    o: lastResult.office,
-    l: lastResult.lsrp?.total ?? 0,
-    lv: lastResult.lsrpLevelShort ?? '',
-    eg: [
-      lastResult.egogram?.CP ?? 0,
-      lastResult.egogram?.NP ?? 0,
-      lastResult.egogram?.A  ?? 0,
-      lastResult.egogram?.FC ?? 0,
-      lastResult.egogram?.AC ?? 0
-    ],
-    rc: lastResult.rc?.['判定'] ?? '',
-    rcr: lastResult.rcRaw ?? 0,
-    e1: lastResult.ennTop1 ?? '',
-    e2: lastResult.ennTop2 ?? '',
-    e3: lastResult.ennTop3 ?? ''
-  };
-
-  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(compact)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
-  const url = `https://fusionpartnersoffice-oss.github.io/mitsumeru/nagi_system.html?d=${encoded}`;
-
-  // Web Share API（モバイル対応）※件名・本文に実名を出さない（FUS-290・FUS-271と同方式）
-  if(navigator.share){
-    navigator.share({
-      title: '【診断完了】1名分',
-      text: '診断が完了しました。下のリンクを開いてインポートしてください。',
-      url: url
-    }).then(()=>{
-      document.getElementById('send-ok').style.display='block';
-    }).catch(()=>{});
-  } else {
-    // デスクトップ：メールで送信
-    const subject = encodeURIComponent('【診断完了】1名分');
-    const body = encodeURIComponent(`診断が完了しました（受検者氏名は本文には記載していません。リンク先でインポートすると氏名を含む詳細が表示されます）。\n\n以下のリンクを開いてインポートしてください：\n${url}`);
-    window.open(`mailto:?subject=${subject}&body=${body}`);
-    document.getElementById('send-ok').style.display='block';
-  }
-}
-
-// このデバイスの全データをまとめて管理者に送信
-function sendAllToAdmin(){
-  if (!IS_ADMIN) { alert('この機能は管理者モード（URLに ?admin=1 を付けてアクセス）でのみ利用できます。'); return; }
-  let roster = [];
-  try { roster = JSON.parse(localStorage.getItem(ROSTER_KEY) || '[]'); } catch(e){}
-  if(!roster.length){
-    alert('このデバイスにはまだ診断データがありません。');
-    return;
-  }
-
-  // 全員分をコンパクト形式に変換
-  const compactList = roster.map(r => ({
-    t: 'm',
-    n: r.name ?? '',
-    c: r.corp ?? '',
-    o: r.office ?? '',
-    l: r.lsrp?.total ?? 0,
-    lv: r.lsrpLevelShort ?? '',
-    eg: [r.egogram?.CP??0, r.egogram?.NP??0, r.egogram?.A??0, r.egogram?.FC??0, r.egogram?.AC??0],
-    rc: r.rc?.['判定'] ?? '',
-    rcr: r.rcRaw ?? 0,
-    e1: r.ennTop1 ?? '',
-    e2: r.ennTop2 ?? '',
-    e3: r.ennTop3 ?? ''
-  }));
-
-  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(compactList)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
-  const url = `https://fusionpartnersoffice-oss.github.io/mitsumeru/nagi_system.html?d=${encoded}`;
-
-  if(navigator.share){
-    navigator.share({
-      title: `【診断データ送信】${roster.length}名分`,
-      text: `${roster.length}名分の診断データを送信します。リンクを開いてインポートしてください。`,
-      url: url
-    }).catch(()=>{});
-  } else {
-    const subject = encodeURIComponent(`【診断データ送信】${roster.length}名分`);
-    const body = encodeURIComponent(`${roster.length}名分の診断データです（受検者氏名は本文には記載していません。リンク先でインポートすると氏名を含む詳細が表示されます）。\n\n以下のリンクを開いてインポートしてください：\n${url}`);
-    window.open(`mailto:?subject=${subject}&body=${body}`);
-  }
-  // nagi_candidatesにも書き込む（同一origin）
-  const existing = JSON.parse(localStorage.getItem('nagi_candidates') || '[]');
-  const existingIds = new Set(existing.map(c => c.savedAt));
-  roster.forEach(r => {
-    if (!existingIds.has(r.savedAt)) {
-      existing.unshift({ ...r, sentAt: new Date().toISOString(), source: 'mitsumeru' });
-    }
-  });
-  localStorage.setItem('nagi_candidates', JSON.stringify(existing));
 }
 
 // ═══════════════════════════════════════════════
