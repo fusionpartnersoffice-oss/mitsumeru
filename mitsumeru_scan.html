@@ -185,6 +185,8 @@
       <div><label>フリガナ（姓）</label><input type="text" id="name-sei-kana" placeholder="例：シバヤマ"></div>
       <div><label>フリガナ（名）</label><input type="text" id="name-mei-kana" placeholder="例：ヤスアキ"></div>
     </div>
+    <!-- board#618 6-3：統一同意書 210行の任意の同意。チェックの有無と日付を結果と一緒に保存する -->
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:0.85rem;line-height:1.6;cursor:pointer;"><input type="checkbox" id="consent-anon" style="margin-top:4px;width:auto;flex:none;"><span>同意書4-5の「名前を外した結果」を、Fusion Partnersが分析のために残して使うことに同意する（任意）</span></label>
   </div>
   <div class="nav-btns"><div></div><button class="btn btn-primary" onclick="goTo(1)">次へ → LSRP調査</button></div>
 </div>
@@ -720,6 +722,8 @@ function showResults() {
     ennTop2: top3[1] ? ENN_NAMES_SHORT[top3[1][0]] : '',
     ennTop3: top3[2] ? ENN_NAMES_SHORT[top3[2][0]] : '',
     nameKana,
+    consentAnon: !!document.getElementById('consent-anon')?.checked,   // board#618 6-3
+    consentAnonAt: document.getElementById('consent-anon')?.checked ? new Date().toISOString() : null,
     savedAt: new Date().toISOString()
   };
 
