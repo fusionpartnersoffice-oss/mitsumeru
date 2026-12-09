@@ -2562,6 +2562,17 @@ function findOrCreateCorp(name){
   return id;
 }
 
+// board#618 2-2：取り込みで同じ人を探すのは同じ法人の中だけ（ほかの法人の職員と名前で突き合わせない・専務の契約案 第5項）。
+// 法人が分からない時・同じ法人に見つからない時は null（呼び出し元は今まで通り、新しい人として登録するか未マッチにする）
+function findStaffSameCorp(allStaff,allOffices,r){
+  const name=(r.name||'').trim();
+  const corp=r.corp?getCorps().find(c=>c.name===r.corp):null;
+  if(!name||!corp) return null;
+  const office=r.office?allOffices.find(o=>o.corpId===corp.id&&o.name===r.office):null;
+  if(office){ const hit=allStaff.find(s=>s.name===name&&s.officeId===office.id); if(hit) return hit; }
+  const c=allStaff.filter(s=>s.name===name&&s.corpId===corp.id);
+  return c.length===1?c[0]:null;
+}
 function findOrCreateOffice(corpId,officeName){
   if(!corpId||!officeName) return null;
   const offices=getAllOffices();
@@ -2770,9 +2781,7 @@ function autoSyncAll(){
   taRoster.forEach(r=>{
     const name=(r.name||'').trim();
     if(!name){ taSkipped++; return; }
-    let targetOffice = r.office ? allOffices2.find(o=>o.name===r.office)||null : null;
-    let staff = targetOffice ? allStaff2.find(s=>s.name===name&&s.officeId===targetOffice.id) : null;
-    if(!staff){ const c=allStaff2.filter(s=>s.name===name); if(c.length===1) staff=c[0]; }
+    let staff = findStaffSameCorp(allStaff2, allOffices2, r);
     if(!staff){
       // スタッフ未登録なら新規作成
       const corpId = findOrCreateCorp(r.corp||'');
@@ -2798,9 +2807,7 @@ function autoSyncAll(){
   pmRoster.forEach(r=>{
     const name=(r.name||'').trim();
     if(!name){ pmSkipped++; return; }
-    let targetOffice = r.office ? allOffices3.find(o=>o.name===r.office)||null : null;
-    let staff = targetOffice ? allStaff3.find(s=>s.name===name&&s.officeId===targetOffice.id) : null;
-    if(!staff){ const c=allStaff3.filter(s=>s.name===name); if(c.length===1) staff=c[0]; }
+    let staff = findStaffSameCorp(allStaff3, allOffices3, r);
     if(!staff){
       const corpId = findOrCreateCorp(r.corp||'');
       const officeId = findOrCreateOffice(corpId, r.office||'');
@@ -2878,9 +2885,7 @@ function executeUnifiedImport(){
     taItems.forEach(r=>{
       const name=(r.name||'').trim();
       if(!name){ taNotFound++; return; }
-      let targetOffice=r.office?allOffices.find(o=>o.name===r.office)||null:null;
-      let staff=targetOffice?allStaff.find(s=>s.name===name&&s.officeId===targetOffice.id):null;
-      if(!staff){ const c=allStaff.filter(s=>s.name===name); if(c.length===1) staff=c[0]; }
+      let staff=findStaffSameCorp(allStaff,allOffices,r);
       if(!staff){ taNotFound++; return; }
       if(r.task!=null)   staff.task=Number(r.task)||0;
       if(r.social!=null) staff.social=Number(r.social)||0;
@@ -2900,9 +2905,7 @@ function executeUnifiedImport(){
     pmItems.forEach(r=>{
       const name=(r.name||'').trim();
       if(!name){ pmNotFound++; return; }
-      let targetOffice=r.office?allOffices.find(o=>o.name===r.office)||null:null;
-      let staff=targetOffice?allStaff.find(s=>s.name===name&&s.officeId===targetOffice.id):null;
-      if(!staff){ const c=allStaff.filter(s=>s.name===name); if(c.length===1) staff=c[0]; }
+      let staff=findStaffSameCorp(allStaff,allOffices,r);
       if(!staff){ pmNotFound++; return; }
       if(r.p!=null) staff.p=Number(r.p)||0;
       if(r.m!=null) staff.m=Number(r.m)||0;
@@ -2954,14 +2957,7 @@ function executePMImport(){
   pmItems.forEach(r=>{
     const name=(r.name||'').trim();
     if(!name){ notFound++; return; }
-    let targetOffice=null;
-    if(r.office) targetOffice=allOffices.find(o=>o.name===r.office)||null;
-    let staff=null;
-    if(targetOffice) staff=allStaff.find(s=>s.name===name&&s.officeId===targetOffice.id);
-    if(!staff){
-      const candidates=allStaff.filter(s=>s.name===name);
-      if(candidates.length===1) staff=candidates[0];
-    }
+    let staff=findStaffSameCorp(allStaff,allOffices,r);
     if(!staff){ notFound++; return; }
     if(r.p!=null) staff.p=Number(r.p)||0;
     if(r.m!=null) staff.m=Number(r.m)||0;
@@ -3017,21 +3013,8 @@ function executeTAImport(){
     const name=(r.name||'').trim();
     if(!name){ notFound++; return; }
 
-    // 事業所を名前で探す
-    let targetOffice=null;
-    if(r.office){
-      targetOffice=allOffices.find(o=>o.name===r.office)||null;
-    }
-
-    let staff=null;
-    if(targetOffice){
-      staff=allStaff.find(s=>s.name===name&&s.officeId===targetOffice.id);
-    }
-    // 事業所不明なら名前だけでマッチ（1件のみ）
-    if(!staff){
-      const candidates=allStaff.filter(s=>s.name===name);
-      if(candidates.length===1) staff=candidates[0];
-    }
+    // board#618 2-2：同じ法人の中だけで探す（事業所が分からなければ、同じ法人で名前が1人だけの時）
+    let staff=findStaffSameCorp(allStaff,allOffices,r);
 
     if(!staff){ notFound++; return; }
 
