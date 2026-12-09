@@ -1810,18 +1810,158 @@ function newerOf(a, b) {
 }
 
 function formatLV(totalPoints) {
+  if (totalPoints === null || totalPoints === undefined || isNaN(totalPoints)) return '—';   // board#629：起点までの日で記録に値が無い時
   const level = Math.floor(totalPoints / 100) + 1;
   const pts = totalPoints % 100;
   return 'LV' + level + '/' + pts;
 }
 // AIへ渡す・AIが画面に書く用。「LV197/70」は何の比か読み取れないため、次のレベルまでの残りで表す。
 function formatLVForText(totalPoints) {
+  if (totalPoints === null || totalPoints === undefined || isNaN(totalPoints)) return '—';
   const level = Math.floor(totalPoints / 100) + 1;
   const remain = 100 - (totalPoints % 100);
   return 'LV' + level + '（次のレベルまであと' + remain + 'pt）';
 }
+// ===== LVの日ごとの帳面（board#629・2026-12-09 設計の決め）=====
+// 以前は締めのたびに「朝の記録の lv-base＋今日のポモ×10」で累積を上書きしていたため、
+// 締めた後に朝タブを触って締め直すと今日の分が二重に足され、過去の日を締め直すと後の日の分が消えた。
+// 今は { v:2, base, anchorDate, days:{"YYYY-MM-DD":{pts,ts}}, legacyTotal } で持ち、合計＝base＋days の pts の和。
+// 締めはその日の欄を「ポモ×10」で置き換える（足さない）。mitsumeru_private_lv_total は合計の写し（mitsumeru_radar.html が読む）。
+const LV_LEDGER_KEY = 'mitsumeru_private_lv_ledger';
+const LV_LEGACY_KEY = 'mitsumeru_private_lv_legacy';   // 移す前の値（戻せるように残す）
+// 移しの起点（移しの時にだけ使う）：ミツメル日次記録 2026-12-05.md 23行「LV227（次のレベルまであと99pt）」＝22,601pt（board#629 決めの6）。
+// この日までの分は base に入っているので、days は次の日から持つ。
+const LV_MIGRATION_ANCHOR = { date: '2026-12-05', total: 22601 };
+
+function lvLedgerLoad() {
+  try {
+    const l = JSON.parse(localStorage.getItem(LV_LEDGER_KEY) || 'null');
+    return (l && l.v === 2 && l.days && typeof l.base === 'number') ? l : null;
+  } catch (e) { return null; }
+}
+function lvLedgerTotal(l) {
+  return l.base + Object.keys(l.days).reduce((s, k) => s + (l.days[k].pts || 0), 0);
+}
+function lvLedgerStore(l) {
+  localStorage.setItem(LV_LEDGER_KEY, JSON.stringify(l));
+  localStorage.setItem('mitsumeru_private_lv_total', String(lvLedgerTotal(l)));
+}
+// 今の合計
 function getLVBase() {
+  const l = lvLedgerLoad();
+  if (l) return lvLedgerTotal(l);
   return parseInt(localStorage.getItem('mitsumeru_private_lv_total') || '0');
+}
+// その日の朝の値＝base＋その日より前の日の和（今の合計は使わない）。帳面が無い間は今までどおり
+function lvBaseForDate(date) {
+  const l = lvLedgerLoad();
+  if (!l) return getLVBase();
+  return l.base + Object.keys(l.days).filter(k => k < date).reduce((s, k) => s + (l.days[k].pts || 0), 0);
+}
+// 朝の値（表示・朝の記録・夜の「朝」に使う）。起点の日まで（12/5 とそれより前）は、その日の朝の記録の lv-base をそのまま使い、
+// 無ければ NaN（「—」と出す）。board#629 設計 11:4x の足し
+// 日付を切り替えた時、朝の記録はクラウドの方を画面に出すだけで端末には書かないので、出した lv-base を日ごとに覚えておく（保存し直しで消さないため）
+var _lvAppliedMorningBase = {};
+function lvMorningBase(date, morningRec) {
+  const l = lvLedgerLoad();
+  if (l && date <= l.anchorDate) {
+    const r = morningRec !== undefined ? morningRec : lsLoad('morning', date);
+    let v = r ? parseInt(r['lv-base'], 10) : NaN;
+    if (isNaN(v) && _lvAppliedMorningBase[date] !== undefined) v = parseInt(_lvAppliedMorningBase[date], 10);
+    return isNaN(v) ? NaN : v;
+  }
+  return lvBaseForDate(date);
+}
+// 端末とクラウドの合流：日ごとに ts の新しい方。base は移した時の値を変えない
+function lvLedgerMerge(a, b) {
+  const days = { ...a.days };
+  Object.keys(b.days || {}).forEach(k => {
+    if (!days[k] || (b.days[k].ts || 0) > (days[k].ts || 0)) days[k] = b.days[k];
+  });
+  return { v: 2, base: a.base, anchorDate: a.anchorDate, days,
+           legacyTotal: a.legacyTotal !== undefined ? a.legacyTotal : b.legacyTotal,
+           migratedAt: Math.min(a.migratedAt || Infinity, b.migratedAt || Infinity) };
+}
+function lvLedgerPlain(l) {
+  return { v: 2, base: l.base, anchorDate: l.anchorDate, days: l.days, legacyTotal: l.legacyTotal, migratedAt: l.migratedAt };
+}
+// クラウドの lv を読む。「読めない」（通信・認証の失敗）と「まだ無い」を分ける（cloudLoadGlobal はどちらも null を返すため）
+async function lvCloudLoad() {
+  try {
+    const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(kvPrefix() + 'lv_global')}&token=${encodeURIComponent(getPrivateToken())}`);
+    if (!res.ok) return { ok: false, value: null };
+    const json = await res.json();
+    if (!json.value) return { ok: true, value: null };
+    return { ok: true, value: typeof json.value === 'string' ? JSON.parse(json.value) : json.value };
+  } catch (e) { return { ok: false, value: null }; }
+}
+// 移し（v2 でない時に一度だけ・クラウドが読めた時だけ）。days は起点の次の日から昨日まで、端末とクラウドの日の記録のポモ数から作る。今日の欄は締めの時に入る
+async function lvMigrateToLedger(kvLV, useCloud) {
+  const localTotal = parseInt(localStorage.getItem('mitsumeru_private_lv_total') || '0');
+  const kvTotal = (kvLV && kvLV.total !== undefined) ? (parseInt(kvLV.total, 10) || 0) : null;
+  const legacyTotal = Math.max(localTotal, kvTotal || 0);
+  const today = localDateStr(new Date());
+  const days = {};
+  const d = new Date(LV_MIGRATION_ANCHOR.date + 'T00:00:00');
+  d.setDate(d.getDate() + 1);
+  for (; localDateStr(d) < today; d.setDate(d.getDate() + 1)) {
+    const ds = localDateStr(d);
+    let mm = null;
+    try { mm = mergedMemosOf(lsLoad('memos', ds), useCloud ? await cloudLoad('memos', ds) : null); } catch (e) { mm = null; }
+    const arr = mm && Array.isArray(mm.data) ? mm.data : [];
+    const pomo = arr.filter(m => m.tag === 'P').reduce((s, m) => s + (m.pomos || 0), 0);
+    if (pomo > 0) days[ds] = { pts: pomo * 10, ts: 0 };   // ts:0＝移しで作った欄。どの端末の締めにも負ける
+  }
+  const l = { v: 2, base: LV_MIGRATION_ANCHOR.total, anchorDate: LV_MIGRATION_ANCHOR.date, days, legacyTotal, migratedAt: Date.now() };
+  try {
+    localStorage.setItem(LV_LEGACY_KEY, JSON.stringify({ localTotal, kvTotal, legacyTotal, newTotal: lvLedgerTotal(l), at: new Date().toISOString() }));
+  } catch (e) {}
+  console.info('[LV 帳面へ移し] 移す前', legacyTotal, '→ 移した後', lvLedgerTotal(l));
+  return l;
+}
+// 起動時：クラウドの lv と合わせる（大きい方を採るのはやめた）。st は lvCloudLoad() の結果。戻り値：帳面が使えるなら true
+async function lvSyncLedger(st) {
+  if (!st || !st.ok) {
+    // 読めない時：移さない・クラウドへ書かない。帳面があれば合計を写すだけ
+    const l0 = lvLedgerLoad();
+    if (l0) lvLedgerStore(l0);
+    return !!l0;
+  }
+  const kvLV = st.value;
+  const kvL = (kvLV && kvLV.v === 2 && kvLV.days && typeof kvLV.base === 'number') ? lvLedgerPlain(kvLV) : null;
+  let l = lvLedgerLoad();
+  if (!l && kvL) {
+    // ほかの端末で移し済み。この端末の移す前の値だけ残す
+    try {
+      if (!localStorage.getItem(LV_LEGACY_KEY)) {
+        localStorage.setItem(LV_LEGACY_KEY, JSON.stringify({ localTotal: parseInt(localStorage.getItem('mitsumeru_private_lv_total') || '0'), kvTotal: null, legacyTotal: kvL.legacyTotal, newTotal: lvLedgerTotal(kvL), at: new Date().toISOString(), adoptedFromCloud: true }));
+      }
+    } catch (e) {}
+    l = kvL;
+  } else if (!l) {
+    l = await lvMigrateToLedger(kvLV, true);
+  } else if (kvL) {
+    l = lvLedgerMerge(l, kvL);
+  }
+  lvLedgerStore(l);
+  if (!kvL || JSON.stringify(lvLedgerPlain(l)) !== JSON.stringify(kvL)) cloudSaveGlobal('lv', lvLedgerPlain(l));
+  return true;
+}
+// 締め：その日の欄を置き換える（足さない）。起点の日までは base に入っているので変えない。
+// 先にクラウドを読んで合わせる。読めなければ LV を保存せず知らせる（移す前の合計を戻せなくしないため）。戻り値：保存したら true
+async function lvCloseDay(date, pts) {
+  const st = await lvCloudLoad();
+  const ready = st.ok ? await lvSyncLedger(st) : false;   // 読めない時は、帳面が端末にあっても保存しない
+  const l = ready ? lvLedgerLoad() : null;
+  if (!l) {
+    const el = document.getElementById('sync-status');
+    if (el) { clearTimeout(el._timer); el.textContent = 'LVを保存できませんでした。通信を確かめて、もう一度『翌日戦略を生成』を押してください'; el.className = 'sync-badge sync-warn'; }
+    return false;
+  }
+  if (date > l.anchorDate) l.days[date] = { pts, ts: Date.now() };
+  lvLedgerStore(l);
+  cloudSaveGlobal('lv', lvLedgerPlain(l));
+  return true;
 }
 
 // ===== データ保存（日付キー + KV即時同期）=====
@@ -2120,7 +2260,8 @@ function saveMorning() {
   if (mpVal) data['mp-val'] = mpVal.textContent;
   if (modeBadge) { data['mode-badge-text'] = modeBadge.textContent; data['mode-badge-class'] = modeBadge.className; }
   if (morningResult) data['morning-result-visible'] = morningResult.style.display !== 'none';
-  data['lv-base'] = getLVBase();
+  // board#629：今の合計ではなく、その日より前の和。起点の日までは記録の値をそのまま残す（書き換えない・無ければ入れない）
+  { const _lvb = lvMorningBase(dateAtSave); if (!isNaN(_lvb)) data['lv-base'] = _lvb; }
   localStorage.setItem(lsKey('morning', dateAtSave), JSON.stringify(data));
   cloudSaveDebounced('morning', data, dateAtSave);
 }
@@ -2145,7 +2286,8 @@ function applyMorningData(d) {
   }
   if (d['hp-val'] && d['hp-val']!=='—') { const e=document.getElementById('hp-val'); if(e) e.textContent=d['hp-val']; }
   if (d['mp-val'] && d['mp-val']!=='—') { const e=document.getElementById('mp-val'); if(e) e.textContent=d['mp-val']; }
-  if (d['lv-base'] !== undefined) { const e=document.getElementById('lv-val'); if(e) e.textContent=formatLV(d['lv-base']); }
+  if (d['lv-base'] !== undefined) _lvAppliedMorningBase[targetDate] = d['lv-base'];
+  if (d['lv-base'] !== undefined || lvLedgerLoad()) { const e=document.getElementById('lv-val'); if(e) e.textContent=formatLV(lvLedgerLoad() ? lvMorningBase(targetDate, d) : d['lv-base']); }
   if (d['mode-badge-text']) { const b=document.getElementById('mode-badge'); if(b){b.textContent=d['mode-badge-text']; if(d['mode-badge-class']) b.className=d['mode-badge-class'];} }
   if (d['morning-result-visible']) { const r=document.getElementById('morning-result'); if(r) r.style.display='block'; }
   if (d['morning-advice']&&d['morning-advice'].trim()) { const a=document.getElementById('morning-advice'); if(a){a.textContent=d['morning-advice'];a.classList.add('visible');} }
@@ -2256,7 +2398,7 @@ window.addEventListener('DOMContentLoaded', async function() {
     cloudLoadStatus('memos'), cloudLoadStatus('morning'), cloudLoadStatus('evening'),
     cloudLoadStatus('output'), cloudLoadStatus('calendar'), cloudLoadStatus('delay')
   ]);
-  const [kvProfile, kvLV] = await Promise.all([cloudLoadGlobal('profile'), cloudLoadGlobal('lv')]);
+  const [kvProfile, stLV] = await Promise.all([cloudLoadGlobal('profile'), lvCloudLoad()]);
   const kvMemos = stMemos.value, kvMorning = stMorning.value, kvEvening = stEvening.value;
   const kvOutput = stOutput.value, kvCalendar = stCalendar.value, kvDelay = stDelay.value;
   if ([stMemos, stMorning, stEvening, stOutput, stCalendar, stDelay].some(s => s.authFailed)) {
@@ -2311,10 +2453,9 @@ window.addEventListener('DOMContentLoaded', async function() {
     localStorage.setItem('mitsumeru_private_profile', JSON.stringify(kvProfile));
     loadProfile();
   }
-  if (kvLV && kvLV.total !== undefined && kvLV.total > getLVBase()) {
-    localStorage.setItem('mitsumeru_private_lv_total', kvLV.total);
-    calcAutoCount();
-  }
+  // board#629：大きい方を採るのをやめ、日ごとの帳面で合わせる（初めての時は一度だけ移す）
+  await lvSyncLedger(stLV);
+  calcAutoCount();
 
   // 出力・CSV をKVから復元（別端末同期）
   // 是正（2026-07-26・設計指摘）：直前①（ローカル復元）で既にmdBox等へローカル内容を
@@ -3727,7 +3868,7 @@ function calcAutoCount() {
   if (n) n.textContent = noiseCount;
   if (p) p.textContent = pomoTotal;
   const _mLV = lsLoad('morning') || {};
-  const _lvBase = _mLV['lv-base'] !== undefined ? _mLV['lv-base'] : getLVBase();
+  const _lvBase = lvLedgerLoad() ? lvMorningBase(targetDate, _mLV) : (_mLV['lv-base'] !== undefined ? _mLV['lv-base'] : getLVBase());
   if (l) l.textContent = formatLV(_lvBase + pomoTotal * 10);
   counts.noise = noiseCount;
   counts.pomo = pomoTotal;
@@ -4029,7 +4170,7 @@ function computeDayClose() {
   const mpFromTry100 = try100Done * 3;
   const endHP = hasMorning ? Math.max(0, startHP - hpFromPomo - hpFromDebug) : NaN;
   const endMP = hasMorning ? Math.max(0, startMP - mpFromPomo - mpFromNoise - mpFromDebug + mpFromTry100) : NaN;
-  const lvBase = getLVBase();
+  const lvBase = lvMorningBase(targetDate);   // board#629：その日より前の和（今の合計ではない）。起点までの日は記録の値
   const todayPts = pomoTotal * 10;
   return { hasMorning, startHP, startMP, endHP, endMP, pomoTotal, noiseCount,
            hpFromPomo, mpFromPomo, mpFromNoise, hpFromDebug, mpFromDebug,
@@ -4550,7 +4691,7 @@ async function calcMorning() {
   document.getElementById('hp-val').textContent = hpAdj;
   document.getElementById('mp-val').textContent = mp;
   const lvValEl = document.getElementById('lv-val');
-  if (lvValEl) lvValEl.textContent = formatLV(getLVBase());
+  if (lvValEl) lvValEl.textContent = formatLV(lvMorningBase(targetDate));
 
   let mode, modeClass, modeText;
   if (hpAdj >= 60 && mp >= 60) { mode = 'normal'; modeText = '通常モード — 今日は動けます'; modeClass = 'mode-normal'; }
@@ -4948,12 +5089,9 @@ async function generateEvening() {
   const d5Reason = (document.getElementById('d5-reason') || {value:''}).value.trim();
   const debugText = `役割:${debugScores.d1}${d1Reason ? `（${d1Reason}）` : ''}、委譲:${debugScores.d2}${d2Reason ? `（${d2Reason}）` : ''}、動機:${debugScores.d3}${d3Reason ? `（${d3Reason}）` : ''}、資産:${debugScores.d4}${d4Reason ? `（${d4Reason}）` : ''}、余白:${debugScores.d5}${d5Reason ? `（${d5Reason}）` : ''}`;
   const lsMorningE = lsLoad('morning') || {};
-  const _lvBaseE = lsMorningE['lv-base'] !== undefined ? lsMorningE['lv-base'] : getLVBase();
-  const lvTotal = _lvBaseE + counts.pomo * 10;
   const lv = counts.pomo * 10;
-  // 今日のポモ数を累積に確定保存（翌日に引き継がれる）
-  localStorage.setItem('mitsumeru_private_lv_total', lvTotal);
-  cloudSaveGlobal('lv', { total: lvTotal, _ts: Date.now() });
+  // board#629：その日の欄を「ポモ×10」で置き換える（足さない）。何度締め直しても同じ値
+  await lvCloseDay(targetDate, lv);
   const now = new Date();
   const dateStr = `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日`;
   const hp = lsMorningE['hp-val'] || '—';
