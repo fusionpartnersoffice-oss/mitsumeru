@@ -279,6 +279,7 @@ td{padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap;}
   </div>
 </div>
 
+<script src="kanade_senko.js"></script>
 <script>
 // ════════════════════════════════════════════════════
 //  共通ヘルパー（nagi_staff.html / nagi_system.html と同一実装・localStorageスキーマ互換）
@@ -842,6 +843,8 @@ function confirmSaveStaff(){
   saveRoster(roster);
   if(pendingIntake&&!editingStaffId){
     addIntakeResults(data.id,pendingIntake);
+    // board#618：職員台帳へ移したので、採用スキャンの受け取り箱から抜く
+    (pendingIntake.results||[]).forEach(r=>{ if(r.srcSavedAt) KanadeSenko.removeFromTekiseiInbox(r.srcSavedAt).catch(()=>{}); });
     const rest=getIntake(); const k=rest.findIndex(x=>JSON.stringify(x)===JSON.stringify(pendingIntake));
     if(k>=0){ rest.splice(k,1); saveIntake(rest); }
     pendingIntake=null;
@@ -1209,8 +1212,15 @@ document.addEventListener('DOMContentLoaded', ()=>{
   renderOfficesList();
   renderRoster();
   renderIntakeBanner();
-  staffSync().then(renderScanInbox);
+  staffSync().then(renderScanInbox).then(senkoCleanupOnOpen);
 });
+// board#618 6-3：職員台帳を開いた時も、不採用から3年過ぎた選考の記録を消す（kanade_senko.js）
+async function senkoCleanupOnOpen(){
+  try{
+    const r=await KanadeSenko.cleanup();
+    if(r.removed){ const el=document.getElementById('staff-sync-status'); if(el) el.innerHTML+=` ／ 3年過ぎた${r.removed}人を消しました（選考の記録）`; }
+  }catch(e){}
+}
 </script>
 <script src="fusionos-shell.js"></script>
 </body>

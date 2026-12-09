@@ -257,7 +257,14 @@
 <div class="screen" id="screen-rejected">
   <div class="section">
     <div class="section-title">不採用者一覧</div>
+    <div id="senko-note" style="font-size:12px;color:var(--text3);margin-bottom:6px;"></div>
     <div id="rejected-list"></div>
+    <div style="margin-top:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;">
+      <span>端末から外した古い不採用の記録（不採用から1年以上）：</span>
+      <select id="senko-old-year"></select>
+      <button class="btn btn-secondary" onclick="showOldSenko()">見る</button>
+    </div>
+    <div id="senko-old"></div>
   </div>
 </div>
 
@@ -290,6 +297,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="kanade_senko.js"></script>
 <script>
 // ============================================================
 // 奏 Kanade v1 — MVP（範囲A：面接ガイド＋自動採点）
@@ -590,14 +598,16 @@ function deleteCandidate(id, ev) {
   save(); renderList(); renderInterview(); renderProfile();
 }
 
-function setField(key, val) { const c = cur(); if (!c) return; c[key] = val; save(); }
+function setField(key, val) { const c = cur(); if (!c) return; c[key] = val; save(); touchCandidate(c); }
 function updateBasicField(key, val) {
   const c = cur(); if (!c) return;
+  const prev = c[key];
   c[key] = val; save();
+  if (key === 'judgment' && prev !== val) onJudgmentChanged(c, prev); else touchCandidate(c);
   renderList(); renderInterview(); renderProfile();
 }
 function setScore(key, val) {
-  const c = cur(); if (!c) return; c[key] = Number(val); save();
+  const c = cur(); if (!c) return; c[key] = Number(val); save(); touchCandidate(c);
   const el = document.getElementById('val-'+key); if (el) el.textContent = val;
   updateLiveTotal();
 }
@@ -1200,6 +1210,7 @@ document.querySelectorAll('.mode-tab').forEach(t=> t.addEventListener('click', (
 function seedKanadeAppDemoDataIfEmpty(){
   if (candidates.length > 0) return;
   const base = {
+    isDemo: true,   // board#618：選考の記録をクラウドへ送らない
     egoCP:'', egoNP:'', egoA:'', egoFC:'', egoAC:'', ennea:'', enneaWing:'', p1note:'',
     lsrp1:'', lsrp2:'', lsrpNote:'', lsrpConsent:false, lsrpConsentDate:'',
     aiHypothesis:'', aiHypothesisAt:'',
@@ -1381,11 +1392,135 @@ function migrateLegacyJudgmentData() {
 }
 
 // 起動
+// ════════════════════════════════════════════════════
+//  board#618 案の6 4・6-3・7：不採用の人の選考の記録（kanade_senko.js と一緒に使う）
+//  - 不採用にした日（rejectedAt）を持ち、senko_records_その年 へ鍵ありで送る。不採用を取り消したら消す
+//  - 中身：氏名・応募の職種・採用スキャンの結果・面接の評価（案 56行）・不採用の理由・ブラックリストの欄。
+//    連絡先・給与・紹介料は入れない
+//  - 不採用の日が分からない人：面接日 → 記録の最後の更新日 → この版を初めて開いた日（どれを使ったかを rejectDateSource に持つ）
+//  - 開いた時：送れていない人を送る → 3年の掃除 → 不採用から1年たち、送れたと確かめた人は端末から外す
+//  - デモの候補者は送らない
+// ════════════════════════════════════════════════════
+const SENKO_PENDING_REMOVE_KEY = 'kanade_senko_pending_remove';
+function isDemoCandidate(c) { return !!c.isDemo || /^デモ候補者/.test(c.name || ''); }
+function lastUpdateDay(c) {
+  const days = [c.updatedAt, c.aiHypothesisAt, c.aiFactCheck_skillAt, c.aiFactCheck_compAt, c.aiFactCheck_poteAt, c.aiFactCheck_valuesAt, c.lsrpConsentDate]
+    .filter(Boolean).map(v => KanadeSenko.localDay(v)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  return days.length ? days[days.length - 1] : '';
+}
+function senkoRecordOf(c) {
+  return { senkoId: c.senkoId, name: c.name || '', position: c.position || '',
+    rejectedAt: c.rejectedAt, rejectDateSource: c.rejectDateSource || '',
+    scan: scanResultForRecord(c), interview: interviewEvaluation(c),
+    rejectReason: c.rejectReason || '', isBlacklisted: !!c.isBlacklisted, blacklistNote: c.blacklistNote || '',
+    updatedAt: new Date().toISOString() };
+}
+function touchCandidate(c) {
+  c.updatedAt = new Date().toISOString();
+  if (c.judgment === '不採用') { c.senkoDirty = true; c.senkoVer = (c.senkoVer || 0) + 1; save(); senkoSendSoon(c.id); }
+}
+const _senkoTimers = {};
+function senkoSendSoon(id, delay) {
+  clearTimeout(_senkoTimers[id]);
+  _senkoTimers[id] = setTimeout(() => senkoSend(id), delay == null ? 1500 : delay);
+}
+async function senkoSend(id) {
+  const c = candidates.find(x => x.id === id);
+  if (!c || c.judgment !== '不採用' || isDemoCandidate(c) || !KanadeSenko.token() || !c.senkoId || !c.rejectedAt) return false;
+  const ver = c.senkoVer || 0;
+  try {
+    await KanadeSenko.upsert(senkoRecordOf(c), c.senkoPrevAt);
+    if ((c.senkoVer || 0) === ver) c.senkoDirty = false;
+    c.senkoSentAt = new Date().toISOString();
+    delete c.senkoPrevAt;
+    save();
+    if (c.scanResult && c.scanResult.savedAt) KanadeSenko.removeFromTekiseiInbox(c.scanResult.savedAt).catch(() => {});
+    return true;
+  } catch (e) { return false; }
+}
+function pendingRemovals() { try { return JSON.parse(localStorage.getItem(SENKO_PENDING_REMOVE_KEY) || '[]'); } catch (e) { return []; } }
+async function senkoRemove(senkoId, rejectedAt) {
+  try { await KanadeSenko.remove(senkoId, rejectedAt); return true; }
+  catch (e) {
+    const list = pendingRemovals(); if (!list.some(x => x.senkoId === senkoId)) list.push({ senkoId, rejectedAt });
+    localStorage.setItem(SENKO_PENDING_REMOVE_KEY, JSON.stringify(list));
+    return false;
+  }
+}
+function onJudgmentChanged(c, prev) {
+  if (c.judgment === '不採用' && prev !== '不採用') {
+    c.rejectedAt = KanadeSenko.today(); c.rejectDateSource = 'decided';
+    c.senkoId = c.senkoId || KanadeSenko.randomId('s');
+    c.senkoDirty = true; c.senkoVer = (c.senkoVer || 0) + 1; save();
+    senkoSendSoon(c.id, 0);
+  } else if (prev === '不採用' && c.judgment !== '不採用') {
+    const sid = c.senkoId, at = c.rejectedAt;
+    c.rejectedAt = null; c.rejectDateSource = ''; c.senkoDirty = false; c.senkoSentAt = null; save();
+    if (sid && at && !isDemoCandidate(c)) senkoRemove(sid, at);
+  }
+}
+async function senkoStartup() {
+  const now = KanadeSenko.today();
+  // 1. 不採用の日が分からない人に日付を入れる
+  candidates.forEach(c => {
+    if (c.judgment !== '不採用' || c.rejectedAt) return;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(c.date || '')) { c.rejectedAt = c.date; c.rejectDateSource = 'interviewDate'; }
+    else if (lastUpdateDay(c)) { c.rejectedAt = lastUpdateDay(c); c.rejectDateSource = 'lastUpdate'; }
+    else { c.rejectedAt = now; c.rejectDateSource = 'firstOpen'; }
+    c.senkoId = c.senkoId || KanadeSenko.randomId('s'); c.senkoDirty = true;
+  });
+  save();
+  const removedSet = new Set();
+  if (KanadeSenko.token()) {
+    // 2. 取り消しで消せなかった分を消す
+    const left = [];
+    for (const x of pendingRemovals()) { try { await KanadeSenko.remove(x.senkoId, x.rejectedAt); } catch (e) { left.push(x); } }
+    localStorage.setItem(SENKO_PENDING_REMOVE_KEY, JSON.stringify(left));
+    // 3. 送れていない人を送る（3年過ぎた人も、掃除で名前を外した結果を移すために先に送る）
+    for (const c of candidates.filter(c => c.judgment === '不採用' && c.senkoDirty && !isDemoCandidate(c))) await senkoSend(c.id);
+    // 4. 3年の掃除（クラウド）
+    try {
+      const r = await KanadeSenko.cleanup();
+      const ids = new Set(r.removedIds || []);
+      ids.forEach(id => removedSet.add(id));
+      candidates = candidates.filter(c => !(c.senkoId && ids.has(c.senkoId)));
+    } catch (e) {}
+  }
+  // 5. 端末に残っている3年過ぎた人も消す
+  candidates.filter(c => c.judgment === '不採用' && KanadeSenko.isExpired(c.rejectedAt, now)).forEach(c => removedSet.add(c.senkoId || ('local' + c.id)));
+  candidates = candidates.filter(c => !(c.judgment === '不採用' && KanadeSenko.isExpired(c.rejectedAt, now)));
+  const removed3y = removedSet.size;
+  // 6. 不採用から1年たち、クラウドへ送れたと確かめた人は端末から外す（見る時はその年のキーから読む）
+  const oneYear = c => { const d = KanadeSenko.localDay(c.rejectedAt); return d && (Number(d.slice(0, 4)) + 1) + d.slice(4) <= now; };
+  candidates = candidates.filter(c => !(c.judgment === '不採用' && !isDemoCandidate(c) && c.senkoSentAt && !c.senkoDirty && oneYear(c)));
+  if (!candidates.find(c => c.id === currentId)) currentId = null;
+  save();
+  if (removed3y) {
+    const note = document.getElementById('senko-note');
+    if (note) note.textContent = `3年過ぎた${removed3y}人を消しました`;
+    toast(`3年過ぎた${removed3y}人を消しました`);
+  }
+  renderList(); renderInterview(); renderProfile(); renderRejectedList();
+}
+async function showOldSenko() {
+  const area = document.getElementById('senko-old');
+  const year = document.getElementById('senko-old-year').value;
+  if (!KanadeSenko.token()) { area.innerHTML = '<div class="empty">鍵が入っていないので読めません（受検者一覧と同じ鍵です）。</div>'; return; }
+  area.innerHTML = '<div class="empty">読んでいます…</div>';
+  try {
+    const list = (await KanadeSenko.readYear(year)).filter(r => !candidates.some(c => c.senkoId === r.senkoId));
+    area.innerHTML = list.length
+      ? list.map(r => `<div class="cand-item"><div><div class="nm">${r.isBlacklisted ? '🚫 ' : ''}${esc(r.name)}</div><div class="meta">${esc(r.position) || '—'} · 不採用 ${esc(r.rejectedAt)} · ${esc(r.rejectReason) || '—'}</div></div></div>`).join('')
+      : '<div class="empty">この年に端末から外した不採用の記録はありません。</div>';
+  } catch (e) { area.innerHTML = '<div class="empty">読めませんでした。通信を確かめてください。</div>'; }
+}
 processIntakeFromURL();
 load();
 migrateLegacyJudgmentData();
 seedKanadeAppDemoDataIfEmpty();
 renderList(); renderInterview(); renderProfile();
+(function(){ const sel = document.getElementById('senko-old-year'); if (!sel) return; const y = Number(KanadeSenko.today().slice(0, 4)); sel.innerHTML = [y - 1, y - 2, y - 3, y].map(v => `<option value="${v}">${v}年</option>`).join(''); })();
+senkoStartup();
 renderAptitudeInbox();
 </script>
 <script src="fusionos-shell.js"></script>

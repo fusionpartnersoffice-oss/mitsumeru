@@ -1,0 +1,101 @@
+// board#618 案の6 4・6-3・7（2026-12-10）：選考の記録（不採用の人）と、不採用から3年の掃除。
+// 奏（kanade_app.html）と職員台帳（kanade_roster.html）の両方で読み込む。
+// - 置き場：senko_records_YYYY（不採用を決めた年ごと・読み書きとも鍵・期限なし。Worker 786e019）
+// - 3年の掃除：開いた時に「今年−3年」「今年−4年」のキーを読み、不採用の日から3年過ぎた人を消す。
+//   採用スキャンの「名前を外した結果」に同意している人は、点数と型だけを staff_anon_results へ移してから消す
+//   （新しい乱数の番号・施設の種類と役割は「不明」・12/10 設計の決め）
+// - 鍵は mitsumeru_scan_access_token（受検者一覧と同じ）
+(function () {
+  const SYNC_URL = 'https://mitsumeru-sync.fusion-partners-office.workers.dev';
+  const TOKEN_KEY = 'mitsumeru_scan_access_token';
+  const ANON_KEY = 'staff_anon_results';
+  const TEKISEI_INBOX_KEY = 'scan_tekisei_roster';
+
+  function token() { return (localStorage.getItem(TOKEN_KEY) || '').trim(); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  // 時刻（ISO・UTC）を端末の日付にする。日付だけの文字はそのまま
+  function localDay(v) {
+    const t = String(v || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    const d = new Date(t.replace(' ', 'T'));
+    if (isNaN(d)) return t.slice(0, 10);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  function today() { return localDay(new Date().toISOString()); }
+  function addYears(day, n) { const y = Number(day.slice(0, 4)) + n; return y + day.slice(4); }
+  function isExpired(rejectedAt, now) { return !!rejectedAt && addYears(localDay(rejectedAt), 3) <= (now || today()); }
+  function keyOf(rejectedAt) { return 'senko_records_' + localDay(rejectedAt).slice(0, 4); }
+  function randomId(prefix) {
+    const a = new Uint8Array(12); crypto.getRandomValues(a);
+    return prefix + [...a].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  function url(key) { return `${SYNC_URL}?key=${encodeURIComponent(key)}&token=${encodeURIComponent(token())}`; }
+  async function get(key) {
+    const res = await fetch(url(key), { cache: 'no-store' });
+    if (!res.ok) throw new Error('get ' + key + ' ' + res.status);
+    const j = await res.json();
+    if (!j.value) return { data: [] };
+    const v = typeof j.value === 'string' ? JSON.parse(j.value) : j.value;
+    return { ...v, data: Array.isArray(v.data) ? v.data : [] };
+  }
+  async function put(key, doc) {
+    const res = await fetch(url(key), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...doc, _ts: Date.now() }) });
+    if (!res.ok) throw new Error('put ' + key + ' ' + res.status);
+    const j = await res.json().catch(() => null);
+    if (!(j && j.ok)) throw new Error('put ' + key + ' not ok');
+  }
+  // 1人分を入れる・置き換える（senkoId で）。年が変わった時（不採用の日を直した時）は前の年のキーから外す
+  async function upsert(rec, prevRejectedAt) {
+    if (!token()) throw new Error('no token');
+    const key = keyOf(rec.rejectedAt);
+    if (prevRejectedAt && keyOf(prevRejectedAt) !== key) await remove(rec.senkoId, prevRejectedAt);
+    const doc = await get(key);
+    const data = doc.data.filter(r => r && r.senkoId !== rec.senkoId);
+    data.push(rec);
+    await put(key, { data });
+  }
+  async function remove(senkoId, rejectedAt) {
+    if (!token()) throw new Error('no token');
+    const key = keyOf(rejectedAt);
+    const doc = await get(key);
+    if (!doc.data.some(r => r && r.senkoId === senkoId)) return;
+    await put(key, { data: doc.data.filter(r => r && r.senkoId !== senkoId) });
+  }
+  async function readYear(year) { if (!token()) throw new Error('no token'); return (await get('senko_records_' + year)).data; }
+  // 受け取り箱（採用スキャン）から、職員台帳か選考の記録へ移した人を抜く（読んでから鍵ありで書く）
+  async function removeFromTekiseiInbox(savedAt) {
+    if (!savedAt || !token()) return false;
+    const doc = await get(TEKISEI_INBOX_KEY);
+    if (!doc.data.some(r => r && r.savedAt === savedAt)) return true;
+    await put(TEKISEI_INBOX_KEY, { data: doc.data.filter(r => r && r.savedAt !== savedAt) });
+    return true;
+  }
+  function anonRowsFromSenko(rec) {
+    const scan = rec.scan;
+    if (!scan || !scan.consentAnon) return [];
+    return [{ anonId: randomId('a'), kind: 'tekiseiScan', round: 1, takenAt: localDay(scan.takenAt), scores: scan.scores || {},
+      facilityType: '不明', roleClass: '不明', consentAt: scan.consentAnonAt ? localDay(scan.consentAnonAt) : null }];
+  }
+  // 3年の掃除。返り値：{ removed: 消した人数, removedIds: [senkoId] }。鍵が無い時は { skipped: true }
+  async function cleanup() {
+    if (!token()) return { skipped: true, removed: 0, removedIds: [] };
+    const now = today();
+    const y = Number(now.slice(0, 4));
+    const removedIds = [];
+    for (const year of [y - 4, y - 3]) {
+      const key = 'senko_records_' + year;
+      const doc = await get(key);
+      const expired = doc.data.filter(r => r && isExpired(r.rejectedAt, now));
+      if (!expired.length) continue;
+      const anon = expired.flatMap(anonRowsFromSenko);
+      if (anon.length) {
+        const cur = await get(ANON_KEY);
+        await put(ANON_KEY, { data: [...cur.data, ...anon] });
+      }
+      await put(key, { data: doc.data.filter(r => !(r && isExpired(r.rejectedAt, now))) });
+      expired.forEach(r => removedIds.push(r.senkoId));
+    }
+    return { removed: removedIds.length, removedIds };
+  }
+  window.KanadeSenko = { token, localDay, today, isExpired, keyOf, randomId, upsert, remove, readYear, removeFromTekiseiInbox, cleanup, anonRowsFromSenko, get, put, ANON_KEY };
+})();
