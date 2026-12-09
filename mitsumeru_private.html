@@ -1810,6 +1810,16 @@ function newerOf(a, b) {
   return ((a._ts||0) >= (b._ts||0)) ? a : b;
 }
 
+// board#637・#630：送信待ちの印がある朝・夜の記録を、読んだクラウドと比べてから送る（起動時と online に戻った時の共通の決まり）
+// - クラウドが読めなかった（失敗・認証の失敗）時は送らず、印を残す
+// - クラウドの方が新しければ（別の端末で書いた・閉じる時の送り出しが届いた）、送らずに印だけ外す
+// 返り値：'sent' 送れた／'unsent' 送れなかった（印は残る）／'cloudNewer' クラウドが新しい／'skip' 送る物が無い・読めなかった
+async function sendUnsentDaily(status, type, lsRec) {
+  if (!status.ok || status.authFailed || !lsRec || !cloudUnsentHas(type)) return 'skip';
+  if (status.value && newerOf(lsRec, status.value) !== lsRec) { cloudUnsentClear(type); return 'cloudNewer'; }
+  return (await cloudSave(type, lsRec, targetDate)) ? 'sent' : 'unsent';   // keepalive は付けない（本文が64KiBを越えると毎回失敗するため・設計 22:15）
+}
+
 function formatLV(totalPoints) {
   if (totalPoints === null || totalPoints === undefined || isNaN(totalPoints)) return '—';   // board#629：起点までの日で記録に値が無い時
   const level = Math.floor(totalPoints / 100) + 1;
@@ -2502,15 +2512,9 @@ window.addEventListener('DOMContentLoaded', async function() {
   };
   _autoClearIfEmpty(stMorning, 'morning', !!lsMorning);
   _autoClearIfEmpty(stEvening, 'evening', !!lsEvening);
-  // board#637：送信待ちの印がある記録は、クラウドが読めた時にクラウドへ送る。
-  // クラウドの方が新しければ（別の端末で書いた・閉じる時の送り出しが届いた）、送らずに印だけ外す
-  const _sendUnsent = (status, type, lsRec) => {
-    if (!status.ok || status.authFailed || !lsRec || !cloudUnsentHas(type)) return;
-    if (status.value && newerOf(lsRec, status.value) !== lsRec) { cloudUnsentClear(type); return; }
-    cloudSave(type, lsRec, targetDate);   // keepalive は付けない（本文が64KiBを越えると毎回失敗するため・設計 22:15）
-  };
-  _sendUnsent(stMorning, 'morning', lsMorning);
-  _sendUnsent(stEvening, 'evening', lsEvening);
+  // board#637：送信待ちの印がある記録は、クラウドが読めた時にクラウドへ送る（決まりは sendUnsentDaily）
+  sendUnsentDaily(stMorning, 'morning', lsMorning);
+  sendUnsentDaily(stEvening, 'evening', lsEvening);
 
   const bestMorning = newerOf(lsMorning, kvMorning);
   if (bestMorning !== lsMorning && kvMorning) {
@@ -2593,14 +2597,25 @@ window.addEventListener('DOMContentLoaded', async function() {
   window.addEventListener('online', async function() {
     if (!syncPending) return;
     showSyncStatus('saving');
-    const m = lsLoad('morning'), e = lsLoad('evening'), mm = lsLoad('memos');
+    const mm = lsLoad('memos');
+    // board#630：朝・夜は、起動時と同じ決まり（印がある時だけ・クラウドを読んでから・クラウドが新しければ送らず画面をクラウドの記録に）
+    const _dailyOnline = async (type, apply) => {
+      const rec = lsLoad(type);
+      if (!rec || !cloudUnsentHas(type)) return;
+      const st = await cloudLoadStatus(type);
+      if ((await sendUnsentDaily(st, type, rec)) === 'cloudNewer') {
+        apply(st.value);
+        localStorage.setItem(lsKey(type), JSON.stringify(st.value));
+      }
+    };
     await Promise.all([
-      m  ? cloudSave('morning', m)  : Promise.resolve(),
-      e  ? cloudSave('evening', e)  : Promise.resolve(),
+      _dailyOnline('morning', applyMorningData),
+      _dailyOnline('evening', applyEveningData),
       // #554：オフライン中の配列でKVを上書きせず、KVの最新とidごとに合流してから保存する
       mm ? cloudLoad('memos').then(kv => cloudSave('memos', memoCloudPayload({ ...mergeMemoPayloads(mm, kv), _ts: Date.now() }, false))) : Promise.resolve()
     ]);
-    showSyncStatus('synced');
+    // board#630：朝・夜が送れずに印が残った時は「同期しました」と出さない
+    showSyncStatus((cloudUnsentHas('morning') || cloudUnsentHas('evening')) ? 'failed' : 'synced');
   });
 });
 
