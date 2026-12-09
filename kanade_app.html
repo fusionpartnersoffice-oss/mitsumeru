@@ -756,7 +756,7 @@ function renderInterview() {
       ${optList(STAGE_OPTIONS, c.stage||STAGE_OPTIONS[0])}
     </select></div>
     ${c.judgment==='不採用' ? `
-    <div class="field"><label>不採用理由</label><textarea oninput="setField('rejectReason', this.value)">${esc(c.rejectReason)}</textarea></div>` : ''}
+    <div class="field"><label>不採用理由</label><textarea oninput="setField('rejectReason', this.value)">${esc(c.rejectReason)}</textarea><div class="note-box">書かない物：検査の結果・病気・障害・家族・出身・思想や宗教・労働組合・うわさ</div></div>` : ''}
   </div>
 
   <!-- 追加情報（2026-08-16柴山さん指定・FUS-239） -->
@@ -1004,7 +1004,7 @@ function renderProfile() {
     </div>
     <div class="field"><label><input type="checkbox" ${c.isBlacklisted?'checked':''} onchange="updateBasicField('isBlacklisted', this.checked)"> ブラックリスト対象</label></div>
     ${c.isBlacklisted ? `
-    <div class="field"><label>ブラックリスト理由</label><textarea oninput="setField('blacklistNote', this.value)">${esc(c.blacklistNote)}</textarea></div>` : ''}
+    <div class="field"><label>ブラックリスト理由</label><textarea oninput="setField('blacklistNote', this.value)">${esc(c.blacklistNote)}</textarea><div class="note-box">書かない物：検査の結果・病気・障害・家族・出身・思想や宗教・労働組合・うわさ</div></div>` : ''}
     <div class="note-box">※ スコア圏はあくまで参考。判定は面接官が決めます（奏は提示、決定は人）。</div>
     ${c.judgment==='最終面接' ? `
     <div class="btn-row" style="margin-top:10px">
