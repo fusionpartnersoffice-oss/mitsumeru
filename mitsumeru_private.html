@@ -2132,6 +2132,8 @@ function saveMemos(opts) {
   // 印はKVに保存される前に取り除かれる）。0時の自動保存などには付けない。
   const allowEmpty = !!(opts && opts.allowEmpty);
   const dateAtSave = targetDate;
+  // board#638：#637 と同じ「送信待ち」の印。cloudSave が成功すると外れる。失敗したら付け直す（後から始まった保存の成功で先に外れた時のため）
+  cloudUnsentMark('memos', dateAtSave);
   // #554：KVへ送る直前にKVの最新を読み、idごとに合流してから保存する。読み込みに失敗した時は
   // 従来どおり手元の内容で保存する（保存そのものは止めない）。
   (async () => {
@@ -2142,7 +2144,7 @@ function saveMemos(opts) {
       const merged = mergeMemoPayloads(payload, kv);
       const out = { ...merged, _ts: Date.now() };
       localStorage.setItem(lsKey('memos', dateAtSave), JSON.stringify(out));
-      await cloudSave('memos', memoCloudPayload(out, allowEmpty), dateAtSave);
+      if (!(await cloudSave('memos', memoCloudPayload(out, allowEmpty), dateAtSave))) cloudUnsentMark('memos', dateAtSave);
       return;
     }
     // 待っている間の操作も含めるため、合流は「今の手元」とKVで行う
@@ -2150,7 +2152,7 @@ function saveMemos(opts) {
     const out = { ...merged, _ts: Date.now() };
     localStorage.setItem(lsKey('memos'), JSON.stringify(out));
     if (kv) applyMergedMemos(merged);
-    await cloudSave('memos', memoCloudPayload(out, allowEmpty));
+    if (!(await cloudSave('memos', memoCloudPayload(out, allowEmpty), dateAtSave))) cloudUnsentMark('memos', dateAtSave);
     // 設計指示（2026-07-26）：随時メモもVaultへ反映する（日中の情報反映手段の拡充）。デバウンスしない。
     // #554：Vault同期はWorkerがKVから読むため、合流後のKV保存が終わってから呼ぶ（合流前の内容でVaultを書かない）。
     syncToVault();
@@ -2631,7 +2633,7 @@ async function forceSyncFromCloud() {
   const clearIfEmpty = (result, type) => {
     if (result.ok && !result.authFailed && !result.value) {
       // board#637：まだ送れていない記録は消さず、クラウドへ送る
-      if (cloudUnsentHas(type)) { const rec = lsLoad(type); if (rec) cloudSave(type, rec, targetDate); else cloudUnsentClear(type); return; }
+      if (cloudUnsentHas(type)) { const rec = lsLoad(type); if (rec) cloudSave(type, type === 'memos' ? memoCloudPayload(rec, false) : rec, targetDate); else cloudUnsentClear(type); return; }
       localStorage.removeItem(lsKey(type));
       clearedAny = true;
     }
