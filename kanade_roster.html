@@ -1128,11 +1128,34 @@ async function importScan(savedAt){
 }
 
 // ── 退職で消す ──
+// board#618（12/10 設計の決め）：受検の時に「名前を外した結果」に同意した回は、消す前に staff_anon_results へ移す。
+// 移す時は新しい乱数の番号を振る（職員台帳の番号は使わない）。入れる物：番号・種類・何回目・受けた日・点数と型・施設の種類・役割の区分・同意の日付。
+// 職員台帳には施設の種類・役割が無いので「不明」と入れる（推測で埋めない）。同意の無い回は移さない
+const ANON_KEY='staff_anon_results';
+function anonRandomId(){ const a=new Uint8Array(12); crypto.getRandomValues(a); return 'a'+[...a].map(b=>b.toString(16).padStart(2,'0')).join(''); }
+async function moveAnonResults(staffId){
+  const moving=getResults().filter(r=>r.staffId===staffId&&SCAN_KINDS.includes(r.kind)&&r.consentAnon);
+  if(!moving.length||isDemoStaffId(staffId)) return 0;
+  const anonId=anonRandomId();
+  const rows=moving.map(r=>({
+    anonId, kind:r.kind, round:r.round, takenAt:String(r.takenAt||'').slice(0,10), scores:r.scores||{},
+    facilityType:'不明', roleClass:'不明', consentAt:String(r.consentAnonAt||'').slice(0,10)||null,
+  }));
+  const cur=await staffCloudGet(ANON_KEY);
+  await staffCloudPut(ANON_KEY,{data:[...cur.data,...rows]});
+  return rows.length;
+}
 async function retireStaff(id){
   const s=getRoster().find(x=>x.id===id);
   if(!s) return;
   const n=getResults().filter(r=>r.staffId===id).length;
-  if(!confirm(`${s.name||''} さんの記録を、この端末とクラウドから消します（結果 ${n}件を含む全部）。元に戻せません。消しますか？`)) return;
+  const consented=isDemoStaffId(id)?0:getResults().filter(r=>r.staffId===id&&SCAN_KINDS.includes(r.kind)&&r.consentAnon).length;
+  if(consented&&!scanToken()){ alert('この人には、名前を外した結果を残す同意が '+consented+'回分あります。移すには鍵が要るので、「鍵を入れる」から鍵を入れてから消してください。'); return; }
+  if(!confirm(`${s.name||''} さんの記録を、この端末とクラウドから消します（結果 ${n}件を含む全部）。`+(consented?`同意のある ${consented}回分は、名前を外して残します。`:'')+`元に戻せません。消しますか？`)) return;
+  if(consented){
+    try{ await moveAnonResults(id); }
+    catch(e){ alert('名前を外した結果を移せませんでした。消すのをやめました。通信を確かめて、もう一度押してください。'); return; }
+  }
   saveRoster(getRoster().filter(x=>x.id!==id));
   saveResults(getResults().filter(r=>r.staffId!==id));
   const del=getDeleted(); if(!del.some(d=>d.id===id)) del.push({id,at:localDateStr()}); save(DELETED_KEY,del);
