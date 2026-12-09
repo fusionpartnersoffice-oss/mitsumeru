@@ -13,6 +13,8 @@
   // 鍵が無い時に3年の掃除で消した人の「名前を外した結果」を、次に鍵がある時まで端末で待たせる（12/10 08:3x 設計の決め）
   // 中身は staff_anon_results と同じ（乱数の番号・種類・回・受けた日・点数と型・施設の種類・役割・同意の日）。氏名・法人名・事業所名は入れない
   const ANON_PENDING_KEY = 'kanade_anon_pending';
+  // 選考の記録を書き始めた年（2026）から3年さかのぼった年。3年過ぎた人は送らないので、これより前の年のキーは作られない
+  const FIRST_YEAR = 2023;
 
   function token() { return (localStorage.getItem(TOKEN_KEY) || '').trim(); }
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -50,6 +52,7 @@
   // 1人分を入れる・置き換える（senkoId で）。年が変わった時（不採用の日を直した時）は前の年のキーから外す
   async function upsert(rec, prevRejectedAt) {
     if (!token()) throw new Error('no token');
+    if (isExpired(rec.rejectedAt)) throw new Error('expired');   // 3年過ぎた人は送らない（端末の送り待ちへ）
     const key = keyOf(rec.rejectedAt);
     if (prevRejectedAt && keyOf(prevRejectedAt) !== key) await remove(rec.senkoId, prevRejectedAt);
     const doc = await get(key);
@@ -76,7 +79,7 @@
   function anonRowsFromSenko(rec) {
     const scan = rec.scan;
     if (!scan || !scan.consentAnon) return [];
-    return [{ anonId: randomId('a'), kind: 'tekiseiScan', round: 1, takenAt: localDay(scan.takenAt), scores: scan.scores || {},
+    return [{ anonId: rec.anonId || randomId('a'), kind: 'tekiseiScan', round: 1, takenAt: localDay(scan.takenAt), scores: scan.scores || {},
       facilityType: '不明', roleClass: '不明', consentAt: scan.consentAnonAt ? localDay(scan.consentAnonAt) : null }];
   }
   function pendingAnon() { try { return JSON.parse(localStorage.getItem(ANON_PENDING_KEY) || '[]'); } catch (e) { return []; } }
@@ -102,20 +105,29 @@
     const now = today();
     const y = Number(now.slice(0, 4));
     const removedIds = [];
-    for (const year of [y - 4, y - 3]) {
+    // 1年以上開かなくても残らないよう、FIRST_YEAR から今年−3年まで全部読む（設計 issuecomment-7569614211 の1）
+    for (let year = FIRST_YEAR; year <= y - 3; year++) {
       const key = 'senko_records_' + year;
-      const doc = await get(key);
-      const expired = doc.data.filter(r => r && isExpired(r.rejectedAt, now));
-      if (!expired.length) continue;
+      let doc = await get(key);
+      const isExp = r => r && isExpired(r.rejectedAt, now);
+      if (!doc.data.some(isExp)) continue;
+      // 2重に送らないよう、先に番号（anonId）を記録へ書いて保存する（同じの2）。番号のある人はその番号を使う
+      if (doc.data.some(r => isExp(r) && r.scan && r.scan.consentAnon && !r.anonId)) {
+        doc = { data: doc.data.map(r => (isExp(r) && r.scan && r.scan.consentAnon && !r.anonId) ? { ...r, anonId: randomId('a') } : r) };
+        await put(key, doc);
+      }
+      const expired = doc.data.filter(isExp);
       const anon = expired.flatMap(anonRowsFromSenko);
       if (anon.length) {
         const cur = await get(ANON_KEY);
-        await put(ANON_KEY, { data: [...cur.data, ...anon] });
+        const have = new Set(cur.data.map(r => r && r.anonId));
+        const add = anon.filter(r => !have.has(r.anonId));
+        if (add.length) await put(ANON_KEY, { data: [...cur.data, ...add] });
       }
-      await put(key, { data: doc.data.filter(r => !(r && isExpired(r.rejectedAt, now))) });
+      await put(key, { data: doc.data.filter(r => !isExp(r)) });
       expired.forEach(r => removedIds.push(r.senkoId));
     }
     return { removed: removedIds.length, removedIds };
   }
-  window.KanadeSenko = { token, localDay, today, isExpired, keyOf, randomId, upsert, remove, readYear, removeFromTekiseiInbox, cleanup, anonRowsFromSenko, queueAnon, pendingAnon, flushAnon, get, put, ANON_KEY, ANON_PENDING_KEY };
+  window.KanadeSenko = { token, localDay, today, isExpired, keyOf, randomId, upsert, remove, readYear, removeFromTekiseiInbox, cleanup, anonRowsFromSenko, queueAnon, pendingAnon, flushAnon, get, put, ANON_KEY, ANON_PENDING_KEY, FIRST_YEAR };
 })();

@@ -1471,14 +1471,22 @@ async function senkoStartup() {
   });
   save();
   const removedSet = new Set();
+  // 2. 端末に残っている3年過ぎた人を消す（3年過ぎた人はクラウドへ送らない）。クラウドへ一度も送れていない人で、名前を外した結果に同意している人は、
+  //    点数と型だけを端末の送り待ちに置く（次に鍵がある時に送る）。送れた人の分はクラウドの掃除で移す
+  candidates.filter(c => c.judgment === '不採用' && KanadeSenko.isExpired(c.rejectedAt, now)).forEach(c => {
+    removedSet.add(c.senkoId || ('local' + c.id));
+    if (!c.senkoSentAt && !isDemoCandidate(c)) KanadeSenko.queueAnon(KanadeSenko.anonRowsFromSenko({ scan: scanResultForRecord(c) }));
+  });
+  candidates = candidates.filter(c => !(c.judgment === '不採用' && KanadeSenko.isExpired(c.rejectedAt, now)));
+  save();
   if (KanadeSenko.token()) {
-    // 2. 取り消しで消せなかった分を消す
+    // 2b. 取り消しで消せなかった分を消す
     const left = [];
     for (const x of pendingRemovals()) { try { await KanadeSenko.remove(x.senkoId, x.rejectedAt); } catch (e) { left.push(x); } }
     localStorage.setItem(SENKO_PENDING_REMOVE_KEY, JSON.stringify(left));
-    // 3. 送れていない人を送る（3年過ぎた人も、掃除で名前を外した結果を移すために先に送る）
+    // 3. 送れていない人を送る
     for (const c of candidates.filter(c => c.judgment === '不採用' && c.senkoDirty && !isDemoCandidate(c))) await senkoSend(c.id);
-    // 4. 3年の掃除（クラウド）
+    // 4. 3年の掃除（クラウド・端末の送り待ちも先に送る）
     try {
       const r = await KanadeSenko.cleanup();
       const ids = new Set(r.removedIds || []);
@@ -1486,13 +1494,6 @@ async function senkoStartup() {
       candidates = candidates.filter(c => !(c.senkoId && ids.has(c.senkoId)));
     } catch (e) {}
   }
-  // 5. 端末に残っている3年過ぎた人も消す。クラウドへ一度も送れていない人で、名前を外した結果に同意している人は、
-  //    点数と型だけを端末の送り待ちに置く（次に鍵がある時に送る）。送れた人の分はクラウドの掃除で移す
-  candidates.filter(c => c.judgment === '不採用' && KanadeSenko.isExpired(c.rejectedAt, now)).forEach(c => {
-    removedSet.add(c.senkoId || ('local' + c.id));
-    if (!c.senkoSentAt && !isDemoCandidate(c)) KanadeSenko.queueAnon(KanadeSenko.anonRowsFromSenko({ scan: scanResultForRecord(c) }));
-  });
-  candidates = candidates.filter(c => !(c.judgment === '不採用' && KanadeSenko.isExpired(c.rejectedAt, now)));
   const removed3y = removedSet.size;
   // 6. 不採用から1年たち、クラウドへ送れたと確かめた人は端末から外す（見る時はその年のキーから読む）
   const oneYear = c => { const d = KanadeSenko.localDay(c.rejectedAt); return d && (Number(d.slice(0, 4)) + 1) + d.slice(4) <= now; };
