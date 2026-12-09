@@ -218,7 +218,6 @@ tr:hover td{background:rgba(79,195,247,0.03);}
   <h1>凪システム 経営羅針盤 <span>v1.0 | Fusion Partners</span></h1>
   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
     <span style="font-size:0.7rem;color:var(--sub);margin-right:2px;">診断ツール：</span>
-    <a href="./mitsumeru_tekisei_check.html" target="_blank" class="btn btn-secondary btn-sm" style="text-decoration:none;">📋 採用スキャン</a>
     <a href="./ta_scan.html" target="_blank" class="btn btn-secondary btn-sm" style="text-decoration:none;">🧭 TAスキャン</a>
     <a href="./pm_scan.html" target="_blank" class="btn btn-secondary btn-sm" style="text-decoration:none;">🎯 PMスキャン</a>
     <a href="./nagi_mq.html" target="_blank" class="btn btn-secondary btn-sm" style="text-decoration:none;">💰 MQ入力</a>
@@ -2722,56 +2721,59 @@ function previewUnifiedImport(){
 function autoSyncAll(){
   // 各ツールのlocalStorageキーを直接読み込む
   function loadKey(key){ try{ return JSON.parse(localStorage.getItem(key)||'[]'); }catch{ return []; } }
-  const mitsuRoster = loadKey('mitsumeru_scan_roster');
+  // board#618 案の6 2：読む先を職員台帳（kanade_roster.html）に替える。採用スキャンの一覧（mitsumeru_scan_roster）は読まない
+  const rosterStaff   = loadKey('kanade_roster_staff').filter(s=>s&&s.status!=='退職済み');
+  const rosterResults = loadKey('kanade_roster_results');
   const taRoster    = loadKey('ta_roster');
   const pmRoster    = loadKey('pm_roster');
 
-  const total = mitsuRoster.length + taRoster.length + pmRoster.length;
+  const total = rosterStaff.length + taRoster.length + pmRoster.length;
   if(!total){
-    alert('同期できる診断データがありません。\n各診断ツール（tekisei_check・ta_scan・pm_scan）で診断を完了してください。');
+    alert('同期できるデータがありません。\n職員台帳（kanade_roster.html）に職員を登録するか、TA・PMスキャンを受けてください。');
     return;
   }
 
   if(!confirm(
     `以下のデータを同期します：\n` +
-    (mitsuRoster.length ? `📋 採用スキャン: ${mitsuRoster.length}件\n` : '') +
+    (rosterStaff.length ? `📇 職員台帳から取り込む: ${rosterStaff.length}人\n` : '') +
     (taRoster.length    ? `🧭 TAスキャン: ${taRoster.length}件\n` : '') +
     (pmRoster.length    ? `🎯 PMスキャン: ${pmRoster.length}件\n` : '') +
     `\nよろしいですか？`
   )) return;
 
-  let mitsuCreated=0, mitsuSkipped=0, taUpdated=0, taSkipped=0, pmUpdated=0, pmSkipped=0, noCorp=0;
+  let rosterCreated=0, rosterUpdated=0, rosterSkipped=0, taUpdated=0, taSkipped=0, pmUpdated=0, pmSkipped=0, noCorp=0;
 
-  // ── STEP1: 採用スキャン → スタッフ新規登録 ──
+  // ── STEP1: 職員台帳 → スタッフ登録・更新（結果は職員台帳のいちばん新しい回）──
+  // 職員台帳と凪は同じ法人・事業所の表（nagi_corps・nagi_offices）を使うので、法人・事業所の番号をそのまま使う
+  function latestScan(staffId){
+    return rosterResults.filter(x=>x&&x.staffId===staffId&&(x.kind==='tekiseiScan'||x.kind==='mitsumeruScan'))
+      .sort((a,b)=>(b.round||0)-(a.round||0))[0]||null;
+  }
   const allStaff = getAllStaff();
-  mitsuRoster.forEach(r=>{
-    const name=(r.name||'').trim();
-    if(!name){ mitsuSkipped++; return; }
-    const corpId = findOrCreateCorp(r.corp||'');
-    const officeId = findOrCreateOffice(corpId, r.office||'');
-    if(!officeId){ mitsuSkipped++; return; }
-    const dup = allStaff.find(s=>s.name===name&&s.officeId===officeId);
+  rosterStaff.forEach(st=>{
+    const name=(st.name||((st.sei||'')+' '+(st.mei||''))).trim();
+    if(!name||!st.corpId||!st.officeId){ rosterSkipped++; return; }
+    const sc=latestScan(st.id)?.scores||null;
+    const ego=sc?.egogram||{};
+    const enn=sc?mapEnnType({enneagram:sc.enneagram}):[];
+    const lsrpTotal=n(sc?.lsrp?.total);
+    const lsrp=lsrpTotal>0?{total:lsrpTotal,levelShort:sc.lsrp.levelShort||getLSRPLabel(lsrpTotal).short}:null;
+    const dup = allStaff.find(s=>s.rosterId===st.id) || allStaff.find(s=>!s.rosterId&&s.name===name&&s.officeId===st.officeId);
     if(dup){
-      // 既存スタッフのlsrp/ego/ennを上書き更新
-      const ego=r.egogram||{};
+      dup.rosterId=st.id; dup.name=name; dup.corpId=st.corpId; dup.officeId=st.officeId;
       if(ego.CP!=null) dup.ego={CP:n(ego.CP),NP:n(ego.NP),A:n(ego.A),FC:n(ego.FC),AC:n(ego.AC)};
-      const enn=mapEnnType(r);
       if(enn.length) dup.enn=enn;
-      const lsrpTotal=n(r.lsrp?.total);
-      if(lsrpTotal>0) dup.lsrp={total:lsrpTotal,levelShort:r.lsrpLevelShort||getLSRPLabel(lsrpTotal).short};
-      mitsuSkipped++; return;
+      if(lsrp) dup.lsrp=lsrp;
+      rosterUpdated++; return;
     }
-    const ego=r.egogram||{};
-    const enn=mapEnnType(r);
-    const lsrpTotal=n(r.lsrp?.total);
     allStaff.push({
-      id:uid(), corpId, officeId, name, role:'一般職',
+      id:uid(), rosterId:st.id, corpId:st.corpId, officeId:st.officeId, name, role:'一般職',
       task:0, social:0, p:0, m:0, ksa:0,
       ego:{CP:n(ego.CP),NP:n(ego.NP),A:n(ego.A),FC:n(ego.FC),AC:n(ego.AC)},
-      enn, lsrp:lsrpTotal>0?{total:lsrpTotal,levelShort:r.lsrpLevelShort||getLSRPLabel(lsrpTotal).short}:null,
-      importedFrom:'mitsumeru_scan', importedAt:new Date().toISOString()
+      enn, lsrp,
+      importedFrom:'kanade_roster', importedAt:new Date().toISOString()
     });
-    mitsuCreated++;
+    rosterCreated++;
   });
   save('nagi_staff', allStaff);
 
@@ -2833,7 +2835,7 @@ function autoSyncAll(){
 
   alert(
     `✅ 同期完了！\n\n` +
-    (mitsuRoster.length ? `📋 採用スキャン: 新規${mitsuCreated}件 / 更新${mitsuSkipped}件\n` : '') +
+    (rosterStaff.length ? `📇 職員台帳から取り込む: 新規${rosterCreated}人 / 更新${rosterUpdated}人${rosterSkipped?` / 法人・事業所が無く飛ばした ${rosterSkipped}人`:''}\n` : '') +
     (taRoster.length    ? `🧭 TAスキャン: ${taUpdated}件 更新\n` : '') +
     (pmRoster.length    ? `🎯 PMスキャン: ${pmUpdated}件 更新\n` : '') +
     (noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:'')

@@ -267,13 +267,10 @@
   <!-- 管理者向け：詳細データ（デフォルト非表示） -->
   <div id="admin-export-section" style="display:none;">
     <div class="result-section">
-      <h3>📋 凪システム連携用データ（管理者用）</h3>
-      <div class="export-box" id="export-text"></div>
+      <h3>🗂 管理者用</h3>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-primary btn-sm" onclick="copyExport()">📋 コピー</button>
         <button class="btn btn-success btn-sm" onclick="saveToRoster()">💾 受検者リストに保存</button>
         <button class="btn btn-print btn-sm" onclick="window.print()">🖨️ 印刷 / PDF保存</button>
-        <span id="copy-ok" style="color:var(--accent2);font-size:0.8rem;align-self:center;display:none;">✓ コピーしました</span>
         <span id="save-ok" style="color:var(--accent2);font-size:0.8rem;align-self:center;display:none;">✓ 保存しました</span>
       </div>
     </div>
@@ -320,7 +317,6 @@
 
   <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
     <button class="btn btn-primary btn-sm" onclick="exportCSV()">⬇️ CSVダウンロード</button>
-    <button class="btn btn-success btn-sm" onclick="exportRosterJSON()">📤 凪システムへ一括エクスポート</button>
     <button class="btn btn-danger btn-sm" onclick="clearRoster()">🗑️ 全件削除</button>
     <button class="btn btn-secondary btn-sm" style="color:#ffa726;border-color:#ffa726;" onclick="loadSampleData()">📊 サンプルデータ</button>
   </div>
@@ -721,7 +717,6 @@ function showResults() {
       allScores: Object.fromEntries(enn.sorted.map(([t,s]) => [`T${t}`,s]))
     }
   };
-  document.getElementById('export-text').textContent = JSON.stringify(exportData, null, 2);
 
   lastResult = {
     ...exportData,
@@ -950,23 +945,6 @@ function deleteEntry(idx) {
   renderRoster();
 }
 
-function exportRosterJSON() {
-  const roster = loadRoster();
-  if (!roster.length) { alert('エクスポートするデータがありません。'); return; }
-  const json = JSON.stringify(roster, null, 2);
-  navigator.clipboard.writeText(json).then(() => {
-    alert('✅ ' + roster.length + '件のデータをクリップボードにコピーしました。\n凪システムの「ミツメルスキャン一括インポート」に貼り付けてください。');
-  }).catch(() => {
-    const ta = document.createElement('textarea');
-    ta.value = json;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    alert('✅ ' + roster.length + '件のデータをクリップボードにコピーしました。');
-  });
-}
-
 function loadSampleData(){
   if(!confirm('医療・福祉施設のサンプルデータを読み込みますか？\n（既存データに追加されます）')) return;
   const corp='社会福祉法人 やまびこ会';
@@ -1065,14 +1043,6 @@ function exportCSV() {
 // ═══════════════════════════════════════════════
 // ユーティリティ
 // ═══════════════════════════════════════════════
-
-function copyExport() {
-  navigator.clipboard.writeText(document.getElementById('export-text').textContent).then(() => {
-    const ok = document.getElementById('copy-ok');
-    ok.style.display = 'inline';
-    setTimeout(() => { ok.style.display = 'none'; }, 2000);
-  });
-}
 
 function resetAll() {
   if (!confirm('回答をリセットして最初からやり直しますか？')) return;
