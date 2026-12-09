@@ -1486,8 +1486,12 @@ async function senkoStartup() {
       candidates = candidates.filter(c => !(c.senkoId && ids.has(c.senkoId)));
     } catch (e) {}
   }
-  // 5. 端末に残っている3年過ぎた人も消す
-  candidates.filter(c => c.judgment === '不採用' && KanadeSenko.isExpired(c.rejectedAt, now)).forEach(c => removedSet.add(c.senkoId || ('local' + c.id)));
+  // 5. 端末に残っている3年過ぎた人も消す。クラウドへ一度も送れていない人で、名前を外した結果に同意している人は、
+  //    点数と型だけを端末の送り待ちに置く（次に鍵がある時に送る）。送れた人の分はクラウドの掃除で移す
+  candidates.filter(c => c.judgment === '不採用' && KanadeSenko.isExpired(c.rejectedAt, now)).forEach(c => {
+    removedSet.add(c.senkoId || ('local' + c.id));
+    if (!c.senkoSentAt && !isDemoCandidate(c)) KanadeSenko.queueAnon(KanadeSenko.anonRowsFromSenko({ scan: scanResultForRecord(c) }));
+  });
   candidates = candidates.filter(c => !(c.judgment === '不採用' && KanadeSenko.isExpired(c.rejectedAt, now)));
   const removed3y = removedSet.size;
   // 6. 不採用から1年たち、クラウドへ送れたと確かめた人は端末から外す（見る時はその年のキーから読む）

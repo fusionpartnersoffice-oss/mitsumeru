@@ -10,6 +10,9 @@
   const TOKEN_KEY = 'mitsumeru_scan_access_token';
   const ANON_KEY = 'staff_anon_results';
   const TEKISEI_INBOX_KEY = 'scan_tekisei_roster';
+  // 鍵が無い時に3年の掃除で消した人の「名前を外した結果」を、次に鍵がある時まで端末で待たせる（12/10 08:3x 設計の決め）
+  // 中身は staff_anon_results と同じ（乱数の番号・種類・回・受けた日・点数と型・施設の種類・役割・同意の日）。氏名・法人名・事業所名は入れない
+  const ANON_PENDING_KEY = 'kanade_anon_pending';
 
   function token() { return (localStorage.getItem(TOKEN_KEY) || '').trim(); }
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -76,9 +79,26 @@
     return [{ anonId: randomId('a'), kind: 'tekiseiScan', round: 1, takenAt: localDay(scan.takenAt), scores: scan.scores || {},
       facilityType: '不明', roleClass: '不明', consentAt: scan.consentAnonAt ? localDay(scan.consentAnonAt) : null }];
   }
+  function pendingAnon() { try { return JSON.parse(localStorage.getItem(ANON_PENDING_KEY) || '[]'); } catch (e) { return []; } }
+  function queueAnon(rows) {
+    if (!rows.length) return;
+    localStorage.setItem(ANON_PENDING_KEY, JSON.stringify([...pendingAnon(), ...rows]));
+  }
+  // 送り待ちを送る。送れたと応答の ok で確かめてから、送った分だけ外す
+  async function flushAnon() {
+    const rows = pendingAnon();
+    if (!rows.length || !token()) return 0;
+    const cur = await get(ANON_KEY);
+    const have = new Set(cur.data.map(r => r && r.anonId));
+    await put(ANON_KEY, { data: [...cur.data, ...rows.filter(r => !have.has(r.anonId))] });
+    const sent = new Set(rows.map(r => r.anonId));
+    localStorage.setItem(ANON_PENDING_KEY, JSON.stringify(pendingAnon().filter(r => !sent.has(r.anonId))));
+    return rows.length;
+  }
   // 3年の掃除。返り値：{ removed: 消した人数, removedIds: [senkoId] }。鍵が無い時は { skipped: true }
   async function cleanup() {
     if (!token()) return { skipped: true, removed: 0, removedIds: [] };
+    try { await flushAnon(); } catch (e) {}
     const now = today();
     const y = Number(now.slice(0, 4));
     const removedIds = [];
@@ -97,5 +117,5 @@
     }
     return { removed: removedIds.length, removedIds };
   }
-  window.KanadeSenko = { token, localDay, today, isExpired, keyOf, randomId, upsert, remove, readYear, removeFromTekiseiInbox, cleanup, anonRowsFromSenko, get, put, ANON_KEY };
+  window.KanadeSenko = { token, localDay, today, isExpired, keyOf, randomId, upsert, remove, readYear, removeFromTekiseiInbox, cleanup, anonRowsFromSenko, queueAnon, pendingAnon, flushAnon, get, put, ANON_KEY, ANON_PENDING_KEY };
 })();
