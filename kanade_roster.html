@@ -96,6 +96,8 @@ td{padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap;}
 <!-- 台帳 -->
 <div class="page active" id="page-roster">
   <div id="intake-area"></div>
+  <div id="staff-sync-status" style="font-size:0.75rem;color:var(--sub);margin:0 0 8px;"></div>
+  <div id="scan-inbox-area"></div>
   <div class="section">
     <div class="section-title">
       <span>📇 職員一覧</span>
@@ -530,22 +532,17 @@ function renderRoster(){
       <td><span class="tag">${s.employmentType||''}</span></td>
       <td>${s.hireDate||'─'}</td>
       <td class="${statusTagClass(s.status)}" style="font-weight:600;">${s.status||'在職中'}</td>
-      <td>${diagCell(s.diagMitsumeruScan)}</td>
+      <td>${roundsCell(s)}</td>
       <td>${diagCell(s.diagTaScan)}</td>
       <td>${diagCell(s.diagPmScan)}</td>
       <td>${diagCell(s.diagInterviewAptitude)}</td>
       <td>${has1on1Cell(s.name)}</td>
       <td>
         <button class="btn btn-secondary btn-xs" onclick="openEditStaff('${s.id}')">編集</button>
-        <button class="btn btn-danger btn-xs" onclick="deleteStaff('${s.id}')">削除</button>
+        <button class="btn btn-danger btn-xs" onclick="retireStaff('${s.id}')">退職で消す</button>
       </td>
     </tr>`;
   }).join('');
-}
-function deleteStaff(id){
-  if(!confirm('この職員データを削除しますか？')) return;
-  saveRoster(getRoster().filter(s=>s.id!==id));
-  renderRoster();
 }
 
 // ════════════════════════════════════════════════════
@@ -563,7 +560,7 @@ const DIAG_TYPES = [
 ];
 let editingDiag = {};
 function renderDiagRows(){
-  document.getElementById('diag-rows').innerHTML = DIAG_TYPES.map(d=>{
+  document.getElementById('diag-rows').innerHTML = (editingStaffId ? roundsTableHtml(editingStaffId) : '') + DIAG_TYPES.map(d=>{
     const cur = editingDiag[d.key];
     const statusHtml = cur
       ? `<span class="tag tag-active">✅ ${(cur.savedAt||'').slice(0,10)}・${esc(cur.summary||'')}</span> <button class="btn btn-danger btn-xs" onclick="clearDiag('${d.key}')">解除</button>`
@@ -781,6 +778,7 @@ function confirmSaveStaff(){
   }
   const data={
     id: editingStaffId || uid(),
+    updatedAt: new Date().toISOString(),   // board#618：クラウドの名前の表と合わせる時、新しい方を採る
     corpId, officeId,
     sei, mei,
     seiKana: document.getElementById('st-sei-kana').value.trim(),
@@ -843,6 +841,7 @@ function confirmSaveStaff(){
   saveRoster(roster);
   closeModal('modal-staff');
   renderRoster();
+  staffSync();
 }
 
 // ════════════════════════════════════════════════════
@@ -890,6 +889,258 @@ function intakeDismiss(i){
 }
 
 // ════════════════════════════════════════════════════
+//  board#618 案の6 5・7：職員の記録（名前の表・結果の表）
+//  - 結果は回ごとに並べる（kanade_roster_results）。何回目は、採用スキャン・ミツメルスキャンを数える
+//  - 受け取り箱（ミツメルスキャンの scan_roster）から「取り込む」で、同じ法人の同じ名前の人の次の回にする
+//  - 「退職で消す」で、その人と全回分を端末とクラウドから消し、消した印（番号と日付だけ）を残す
+//  - クラウドは staff_names・staff_results（読み書きとも鍵が要る・期限なし）。鍵は mitsumeru_scan_access_token を使い回す
+//  - デモの職員（id が demo_ で始まる）はクラウドへ送らない
+// ════════════════════════════════════════════════════
+const RESULTS_KEY='kanade_roster_results';
+const DELETED_KEY='kanade_roster_deleted';
+const STAFF_SYNC_URL='https://mitsumeru-sync.fusion-partners-office.workers.dev';
+const SCAN_TOKEN_KEY='mitsumeru_scan_access_token';
+const SCAN_INBOX_KEY='scan_roster';            // ミツメルスキャンの受け取り箱（クラウド）
+const SCAN_LOCAL_KEY='mitsumeru_scan_roster';  // 同じ端末で受けた時の一覧
+const SCAN_KINDS=['tekiseiScan','mitsumeruScan'];
+const KIND_LABEL={tekiseiScan:'採用スキャン',mitsumeruScan:'ミツメルスキャン',interview:'面接の評価'};
+function getResults(){ return load(RESULTS_KEY); }
+function saveResults(list){ save(RESULTS_KEY,list); }
+function getDeleted(){ return load(DELETED_KEY); }
+function localDateStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function isDemoStaffId(id){ return String(id||'').startsWith('demo_'); }
+function scanToken(){ return (localStorage.getItem(SCAN_TOKEN_KEY)||'').trim(); }
+function staffScanResults(staffId){
+  return getResults().filter(r=>r.staffId===staffId&&SCAN_KINDS.includes(r.kind)).sort((a,b)=>(a.round||0)-(b.round||0));
+}
+function nextRound(staffId){ return staffScanResults(staffId).reduce((m,r)=>Math.max(m,r.round||0),0)+1; }
+function agoText(dateStr){
+  const d=new Date(dateStr); if(isNaN(d)) return '';
+  const now=new Date();
+  let months=(now.getFullYear()-d.getFullYear())*12+(now.getMonth()-d.getMonth());
+  if(now.getDate()<d.getDate()) months--;
+  if(months<1) return '1か月未満';
+  const y=Math.floor(months/12), m=months%12;
+  return (y?y+'年':'')+(m?m+'か月':'');
+}
+function roundsCell(s){
+  const list=staffScanResults(s.id);
+  if(!list.length) return diagCell(s.diagMitsumeruScan);
+  const last=list[list.length-1];
+  const at=(last.takenAt||'').slice(0,10);
+  return `<span class="tag tag-active">${list.length}回</span><div style="font-size:0.7rem;color:var(--sub);margin-top:2px;">最後 ${esc(at)}<br>（前に受けてから${esc(agoText(last.takenAt))}）</div>`;
+}
+function roundsTableHtml(staffId){
+  const list=getResults().filter(r=>r.staffId===staffId).sort((a,b)=>(a.round||0)-(b.round||0)||String(a.kind).localeCompare(String(b.kind)));
+  if(!list.length) return '';
+  const rows=list.map(r=>{
+    const sc=r.scores||{};
+    const eg=sc.egogram||{};
+    const top=(sc.enneagram?.top3||[]).map(t=>esc(t.name||t.type||'')).join('・');
+    const body=r.kind==='interview'
+      ? `<td colspan="4">${esc(r.summary||'面接の評価')}</td>`
+      : `<td>${esc(sc.lsrp?.total??'')}${sc.lsrp?.levelShort?'（'+esc(sc.lsrp.levelShort)+'）':''}</td><td>${['CP','NP','A','FC','AC'].map(k=>esc(eg[k]??'')).join('/')}</td><td>${esc(sc.rc?.判定||'')}</td><td>${top}</td>`;
+    return `<tr><td>${r.round||''}回目</td><td>${esc(KIND_LABEL[r.kind]||r.kind)}</td><td>${esc((r.takenAt||'').slice(0,10))}</td>${body}<td>${r.consentAnon?'同意 '+esc((r.consentAnonAt||'').slice(0,10)):'─'}</td></tr>`;
+  }).join('');
+  return `<div style="margin-bottom:10px;padding:8px;background:var(--bg);border-radius:6px;overflow-x:auto;">
+    <div style="font-size:0.82rem;margin-bottom:6px;">📊 回ごとの結果</div>
+    <table style="font-size:0.72rem;"><thead><tr><th>回</th><th>種類</th><th>受けた日</th><th>LSRP</th><th>エゴグラム CP/NP/A/FC/AC</th><th>RC</th><th>エニアグラム上位</th><th>名前を外した結果の同意</th></tr></thead><tbody>${rows}</tbody></table>
+  </div>`;
+}
+// 受検の結果から、点数と型だけを写す（質問への答えの中身・メモは写さない）
+function scanScores(r){
+  const eg=r.egogram||{};
+  return {
+    lsrp:{ total:r.lsrp?.total??null, levelShort:r.lsrpLevelShort||'' },
+    egogram:{ CP:eg.CP??null, NP:eg.NP??null, A:eg.A??null, FC:eg.FC??null, AC:eg.AC??null, I:eg.I??null, U:eg.U??null },
+    rc:{ 判定:r.rc?.['判定']||r.rcShort||'', RCリスク指標:r.rc?.['RCリスク指標']??r.rcRaw??null },
+    enneagram:{ top3:(r.enneagram?.top3||[]).map(t=>({type:t.type,name:t.name,score:t.score})), allScores:r.enneagram?.allScores||{} },
+  };
+}
+function addScanResult(staffId, kind, r, round){
+  const list=getResults();
+  if(r.savedAt&&list.some(x=>x.srcSavedAt===r.savedAt)) return null;
+  const rec={
+    id:uid(), staffId, kind, round:round||nextRound(staffId),
+    takenAt:r.savedAt||r.date||new Date().toISOString(),
+    scores:scanScores(r),
+    consentAnon:!!r.consentAnon, consentAnonAt:r.consentAnon?(r.consentAnonAt||null):null,
+    srcSavedAt:r.savedAt||null,
+    updatedAt:new Date().toISOString(),
+  };
+  list.push(rec);
+  saveResults(list);
+  return rec;
+}
+
+// ── クラウド（鍵あり）──
+async function staffCloudGet(key){
+  const res=await fetch(`${STAFF_SYNC_URL}?key=${encodeURIComponent(key)}&token=${encodeURIComponent(scanToken())}`,{cache:'no-store'});
+  if(!res.ok) throw new Error('get '+key+' '+res.status);
+  const j=await res.json();
+  if(!j.value) return {data:[],deleted:[]};
+  const v=typeof j.value==='string'?JSON.parse(j.value):j.value;
+  return {data:Array.isArray(v.data)?v.data:[], deleted:Array.isArray(v.deleted)?v.deleted:[]};
+}
+async function staffCloudPut(key, doc){
+  const res=await fetch(`${STAFF_SYNC_URL}?key=${encodeURIComponent(key)}&token=${encodeURIComponent(scanToken())}`,{
+    method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...doc,_ts:Date.now()}),
+  });
+  if(!res.ok) throw new Error('put '+key+' '+res.status);
+  const j=await res.json().catch(()=>null);
+  if(!(j&&j.ok)) throw new Error('put '+key+' not ok');
+}
+function newer(a,b){ return String(a?.updatedAt||'')>String(b?.updatedAt||''); }
+function findOrCreateCorpByName(name){
+  if(!name) return '';
+  const corps=getCorps(); const f=corps.find(c=>c.name===name); if(f) return f.id;
+  const id=uid(); corps.push({id,name}); save('nagi_corps',corps); return id;
+}
+function findOrCreateOfficeByName(corpId,name){
+  if(!corpId||!name) return '';
+  const offs=getAllOffices(); const f=offs.find(o=>o.corpId===corpId&&o.name===name); if(f) return f.id;
+  const id=uid(); offs.push({id,corpId,name}); save('nagi_offices',offs); return id;
+}
+function staffToName(s){
+  const c=getCorps().find(x=>x.id===s.corpId), o=getAllOffices().find(x=>x.id===s.officeId);
+  return { id:s.id, sei:s.sei||'', mei:s.mei||'', seiKana:s.seiKana||'', meiKana:s.meiKana||'',
+           corpName:c?.name||'', officeName:o?.name||'', hireDate:s.hireDate||'', updatedAt:s.updatedAt||'' };
+}
+function applyNameToStaff(s,n){
+  s.sei=n.sei; s.mei=n.mei; s.seiKana=n.seiKana; s.meiKana=n.meiKana; s.name=(n.sei+' '+n.mei).trim();
+  s.corpId=findOrCreateCorpByName(n.corpName); s.officeId=findOrCreateOfficeByName(s.corpId,n.officeName);
+  s.hireDate=n.hireDate; s.updatedAt=n.updatedAt;
+  return s;
+}
+function setSyncStatus(html){ const el=document.getElementById('staff-sync-status'); if(el) el.innerHTML=html; }
+function askScanToken(){
+  const t=prompt('職員の記録をクラウドと合わせるには、管理者の鍵が要ります。鍵を入れてください（受検者一覧と同じ鍵です）');
+  if(t&&t.trim()){ localStorage.setItem(SCAN_TOKEN_KEY,t.trim()); staffSync(); renderScanInbox(); }
+}
+let _staffSyncChain=Promise.resolve();
+function staffSync(){ _staffSyncChain=_staffSyncChain.then(staffSyncOnce,staffSyncOnce); return _staffSyncChain; }
+async function staffSyncOnce(){
+  if(!scanToken()){
+    setSyncStatus('鍵が入っていないので、職員の記録はこの端末だけにあります。 <button class="btn btn-secondary btn-xs" onclick="askScanToken()">鍵を入れる</button>');
+    return false;
+  }
+  try{
+    const [cn,cr]=await Promise.all([staffCloudGet('staff_names'),staffCloudGet('staff_results')]);
+    // 消した印：番号と日付だけ。どの端末で消しても、ほかの端末で戻らない
+    const delMap=new Map();
+    [...getDeleted(),...cn.deleted,...cr.deleted].forEach(d=>{ if(d&&d.id&&!delMap.has(d.id)) delMap.set(d.id,{id:d.id,at:d.at||''}); });
+    const deleted=[...delMap.values()];
+    save(DELETED_KEY,deleted);
+    // 名前の表：新しい方を採る。クラウドにだけある人は端末に作る
+    let roster=getRoster().filter(s=>!delMap.has(s.id));
+    cn.data.forEach(n=>{
+      if(!n||!n.id||delMap.has(n.id)) return;
+      const local=roster.find(s=>s.id===n.id);
+      if(!local) roster.push(applyNameToStaff({id:n.id,status:'在職中',employmentType:'正職員',workStyle:'日勤常勤'},n));
+      else if(newer(n,local)) applyNameToStaff(local,n);
+    });
+    saveRoster(roster);
+    // 結果の表：番号ごとに新しい方を採る。消した人の分は外す
+    const byId=new Map();
+    getResults().forEach(r=>{ if(r&&r.id) byId.set(r.id,r); });
+    cr.data.forEach(r=>{ if(r&&r.id&&(!byId.has(r.id)||newer(r,byId.get(r.id)))) byId.set(r.id,r); });
+    const results=[...byId.values()].filter(r=>!delMap.has(r.staffId));
+    saveResults(results);
+    // 送る物（デモの職員は送らない）
+    const outNames={data:roster.filter(s=>!isDemoStaffId(s.id)).map(staffToName),deleted};
+    const outResults={data:results.filter(r=>!isDemoStaffId(r.staffId)),deleted};
+    const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+    if(!same(outNames,{data:cn.data,deleted:cn.deleted})) await staffCloudPut('staff_names',outNames);
+    if(!same(outResults,{data:cr.data,deleted:cr.deleted})) await staffCloudPut('staff_results',outResults);
+    renderRoster();
+    const t=new Date(); setSyncStatus(`☁️ クラウドと合わせました（${t.getHours()}:${String(t.getMinutes()).padStart(2,'0')}）`);
+    return true;
+  }catch(e){
+    setSyncStatus('<span style="color:var(--danger);">クラウドと合わせられませんでした。この端末には残っています。</span> <button class="btn btn-secondary btn-xs" onclick="staffSync()">もう一度</button>');
+    return false;
+  }
+}
+
+// ── 受け取り箱（ミツメルスキャン）から「取り込む」──
+let _scanInbox=[];
+async function loadScanInbox(){
+  const map=new Map();
+  load(SCAN_LOCAL_KEY).forEach(r=>{ if(r&&r.savedAt) map.set(r.savedAt,r); });
+  if(scanToken()){
+    try{
+      const res=await fetch(`${STAFF_SYNC_URL}?key=${encodeURIComponent(SCAN_INBOX_KEY)}&token=${encodeURIComponent(scanToken())}`,{cache:'no-store'});
+      if(res.ok){
+        const j=await res.json();
+        const v=j.value?(typeof j.value==='string'?JSON.parse(j.value):j.value):null;
+        (v&&Array.isArray(v.data)?v.data:[]).forEach(r=>{ if(r&&r.savedAt) map.set(r.savedAt,r); });
+      }
+    }catch(e){}
+  }
+  const done=new Set(getResults().map(r=>r.srcSavedAt).filter(Boolean));
+  _scanInbox=[...map.values()].filter(r=>!done.has(r.savedAt));
+  return _scanInbox;
+}
+function matchStaffForScan(r){
+  const corp=getCorps().find(c=>c.name===(r.corp||''));
+  if(!corp) return null;
+  const nm=normalizeName(r.name);
+  const hits=getRoster().filter(s=>s.corpId===corp.id&&normalizeName(s.name)===nm);
+  return hits.length===1?hits[0]:null;
+}
+async function renderScanInbox(){
+  const area=document.getElementById('scan-inbox-area');
+  if(!area) return;
+  const list=await loadScanInbox();
+  const matched=[], unmatched=[];
+  list.forEach(r=>{ const s=matchStaffForScan(r); if(s) matched.push({r,s}); else unmatched.push(r); });
+  if(!matched.length&&!unmatched.length){ area.innerHTML=''; return; }
+  area.innerHTML=`<div class="section"><div class="section-title"><span>📥 受け取り箱（ミツメルスキャン）</span></div>
+    ${matched.map(({r,s})=>`<div class="intake-banner"><span><strong>${esc(r.name)}</strong>（${esc(r.corp||'')} ${esc(r.office||'')}・受けた日 ${esc((r.savedAt||r.date||'').slice(0,10))}）→ 台帳の ${esc(s.name)} さんの ${nextRound(s.id)}回目</span>
+      <button class="btn btn-primary btn-sm" onclick="importScan('${esc(r.savedAt)}')">取り込む</button></div>`).join('')}
+    ${unmatched.length?`<div class="note">台帳の人と合わない受検が ${unmatched.length}件あります（同じ法人に同じ名前の人がいないか、2人以上いる）。</div>`:''}
+  </div>`;
+}
+async function importScan(savedAt){
+  const r=_scanInbox.find(x=>x.savedAt===savedAt);
+  if(!r) return;
+  const s=matchStaffForScan(r);
+  if(!s){ alert('台帳の人と合いませんでした'); return; }
+  const rec=addScanResult(s.id,'mitsumeruScan',r);
+  if(!rec) return;
+  // 受け取り箱から抜く（端末の一覧と、クラウドの一覧の両方。クラウドは読んでから鍵ありで書く）
+  save(SCAN_LOCAL_KEY,load(SCAN_LOCAL_KEY).filter(x=>x.savedAt!==savedAt));
+  let inboxNote='';
+  if(scanToken()){
+    try{
+      const res=await fetch(`${STAFF_SYNC_URL}?key=${encodeURIComponent(SCAN_INBOX_KEY)}&token=${encodeURIComponent(scanToken())}`,{cache:'no-store'});
+      if(!res.ok) throw new Error('get');
+      const j=await res.json();
+      const v=j.value?(typeof j.value==='string'?JSON.parse(j.value):j.value):{data:[]};
+      const data=(Array.isArray(v.data)?v.data:[]).filter(x=>x.savedAt!==savedAt);
+      const pr=await fetch(`${STAFF_SYNC_URL}?key=${encodeURIComponent(SCAN_INBOX_KEY)}&token=${encodeURIComponent(scanToken())}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({data,_ts:Date.now()})});
+      if(!pr.ok) throw new Error('put');
+    }catch(e){ inboxNote='（受け取り箱から抜けませんでした。もう一度開くと、取り込み済みとして出ません）'; }
+  }
+  renderRoster();
+  await staffSync();
+  await renderScanInbox();
+  if(inboxNote) setSyncStatus(document.getElementById('staff-sync-status').innerHTML+' '+inboxNote);
+}
+
+// ── 退職で消す ──
+async function retireStaff(id){
+  const s=getRoster().find(x=>x.id===id);
+  if(!s) return;
+  const n=getResults().filter(r=>r.staffId===id).length;
+  if(!confirm(`${s.name||''} さんの記録を、この端末とクラウドから消します（結果 ${n}件を含む全部）。元に戻せません。消しますか？`)) return;
+  saveRoster(getRoster().filter(x=>x.id!==id));
+  saveResults(getResults().filter(r=>r.staffId!==id));
+  const del=getDeleted(); if(!del.some(d=>d.id===id)) del.push({id,at:localDateStr()}); save(DELETED_KEY,del);
+  renderRoster();
+  await staffSync();
+}
+
+// ════════════════════════════════════════════════════
 //  初期化
 // ════════════════════════════════════════════════════
 document.addEventListener('DOMContentLoaded', ()=>{
@@ -901,6 +1152,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   renderOfficesList();
   renderRoster();
   renderIntakeBanner();
+  staffSync().then(renderScanInbox);
 });
 </script>
 <script src="fusionos-shell.js"></script>
