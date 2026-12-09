@@ -2643,8 +2643,16 @@ async function forceSyncFromCloud() {
   clearIfEmpty(rCalendar, 'calendar');
   clearIfEmpty(rDelay, 'delay');
 
-  if (kvMorning) { applyMorningData(kvMorning); localStorage.setItem(lsKey('morning'), JSON.stringify(kvMorning)); }
-  if (kvEvening) { applyEveningData(kvEvening); localStorage.setItem(lsKey('evening'), JSON.stringify(kvEvening)); }
+  // board#637 5b：送信待ちの印があり、端末の方が新しい時は、クラウドの古い記録で上書きせず、端末のまま送る
+  const keepUnsent = (type, kv) => {
+    if (!kv || !cloudUnsentHas(type)) return false;
+    const rec = lsLoad(type);
+    if (!rec || newerOf(rec, kv) !== rec) return false;
+    cloudSave(type, rec, targetDate);
+    return true;
+  };
+  if (kvMorning && !keepUnsent('morning', kvMorning)) { applyMorningData(kvMorning); localStorage.setItem(lsKey('morning'), JSON.stringify(kvMorning)); }
+  if (kvEvening && !keepUnsent('evening', kvEvening)) { applyEveningData(kvEvening); localStorage.setItem(lsKey('evening'), JSON.stringify(kvEvening)); }
   // #554：KVで置き換えず、端末とidごとに合流する（強制同期で端末側の追加を消さない）
   if (kvMemos)   { const mm = { ...mergeMemoPayloads(lsLoad('memos'), kvMemos), _ts: kvMemos._ts || Date.now() }; applyMemosData(mm); localStorage.setItem(lsKey('memos'), JSON.stringify(mm)); }
 
