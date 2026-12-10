@@ -3840,9 +3840,10 @@ function generateNagiAdvice(){
       const rcD=st.filter(x=>getRCStatus(x.ego).label==='要フォロー');
       const lsrpD=st.filter(x=>n(x.lsrp?.total)>=16);
       const lsrpW=st.filter(x=>n(x.lsrp?.total)>=11&&n(x.lsrp?.total)<16);
-      if(rcD.length) s += `\n  RC要フォロー者：${rcD.map(x=>x.name).join('、')}`;
-      if(lsrpD.length) s += `\n  LSRP要フォロー者：${lsrpD.map(x=>x.name).join('、')}`;
-      if(lsrpW.length) s += `\n  LSRP要観察者：${lsrpW.map(x=>x.name).join('、')}`;
+      // board#654（柴山さん 12/10 18:40「Bでお願いします」）：AI へは職員の名前を送らない。人数だけ送る（画面の名前の表示は変えない）
+      if(rcD.length) s += `\n  RC要フォロー者：${rcD.length}名`;
+      if(lsrpD.length) s += `\n  LSRP要フォロー者：${lsrpD.length}名`;
+      if(lsrpW.length) s += `\n  LSRP要観察者：${lsrpW.length}名`;
     }
     return s;
   };
@@ -3971,7 +3972,7 @@ function nagiAiAnalysis(){
     pipeLines.push(`  ${off?.name||p.officeId}：A${n(p.approach)}→Q${n(p.inquiry)}→V${n(p.visit)}→C${n(p.contract)}→R${n(p.repeat)} 成約率=${rate}`);
   });
 
-  // 軸C：チーム
+  // 軸C：チーム（board#654：AI へは人数だけ送る。名前は送らない）
   const rcDanger  = allStaff.filter(s=>getRCStatus(s.ego).label==='要フォロー').map(s=>s.name);
   const rcCaution = allStaff.filter(s=>getRCStatus(s.ego).label==='要観察').map(s=>s.name);
   const lsrpD = allStaff.filter(s=>n(s.lsrp?.total)>=16).map(s=>s.name);
@@ -3994,10 +3995,10 @@ ${pipeLines.length ? pipeLines.join('\n') : '  データなし'}
 
 ## 軸C：👥 チーム
 - スタッフ総数：${allStaff.length}名
-- RC要フォロー：${rcDanger.length}名${rcDanger.length?'（'+rcDanger.join('、')+'）':''}
-- RC要観察：${rcCaution.length}名${rcCaution.length?'（'+rcCaution.join('、')+'）':''}
-- LSRP要フォロー（★★★）：${lsrpD.length}名${lsrpD.length?'（'+lsrpD.join('、')+'）':''}
-- LSRP要観察（★★☆）：${lsrpW.length}名${lsrpW.length?'（'+lsrpW.join('、')+'）':''}
+- RC要フォロー：${rcDanger.length}名
+- RC要観察：${rcCaution.length}名
+- LSRP要フォロー（★★★）：${lsrpD.length}名
+- LSRP要観察（★★☆）：${lsrpW.length}名
 
 ## 軸D：🧬 スタッフ性質
 - LSRP安全率：${safeRate}%（スキャン済み${lsrpScanned.length}名 / 総数${allStaff.length}名）
