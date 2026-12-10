@@ -737,7 +737,8 @@ async function syncRosterFromCloud() {
     const g = new Set(c.gone.map(r => r.savedAt));
     const stripped = merged.filter(r => !g.has(r.savedAt));
     // クラウドへ書けた時だけ、端末からも外す（書けなかった時は、端末は今まで通り合わせるだけで外さない・次に開いた時にやり直す）
-    if (await cloudSaveRoster(stripped, true)) merged = stripped;
+    if (await cloudSaveRoster(stripped, true)) { merged = stripped; tapmPutFailCount = 0; }
+    else tapmPutFailCount = c.gone.length;
     localStorage.setItem(ROSTER_KEY, JSON.stringify(merged));
   } else if (merged.length !== local.length) {
     localStorage.setItem(ROSTER_KEY, JSON.stringify(merged));
@@ -759,6 +760,8 @@ const TAPM_PUT_FAIL_MSG = 'クラウドへ書けなかったので消してい�
 // 設計 12/10 11:26 の1：鍵の無い端末は、クラウドを読めない（戻らない）ので、端末からだけ外して、こう知らせる
 const TAPM_LOCAL_ONLY_MSG = 'この端末から外しました。クラウドの分は、鍵のある端末で開くと消えます。';
 let tapmLocalOnlyNote = false;
+// 設計 12/10 11:28：開いた時（同期の時）にクラウドへ書けず、辞めた人を外せなかった人数（1行で出す）
+let tapmPutFailCount = 0;
 function tapmHasToken() { return !!(localStorage.getItem(SCAN_ACCESS_TOKEN_KEY) || '').trim(); }
 function tapmLoad(k) { try { const v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function tapmKey(name, corp, office) { return [name, corp, office].map(x => String(x || '').trim()).join('\u0001'); }
@@ -806,7 +809,8 @@ function renderTapmNotice() {
     return;
   }
   const u = c.unknown;
-  const localNote = tapmLocalOnlyNote ? '<div>' + esc(TAPM_LOCAL_ONLY_MSG) + '</div>' : '';
+  const localNote = (tapmLocalOnlyNote ? '<div>' + esc(TAPM_LOCAL_ONLY_MSG) + '</div>' : '')
+    + (tapmPutFailCount ? '<div>クラウドへ書けなかったので、辞めた人 ' + tapmPutFailCount + ' 人をまだ外していません。鍵を確かめて開き直してください。</div>' : '');
   if (!u.length) { box.style.display = localNote ? 'block' : 'none'; box.innerHTML = localNote; return; }
   const names = u.slice(0, 5).map(r => (r.name || '（名前なし）').trim()).join('・') + (u.length > 5 ? ' ほか ' + (u.length - 5) + ' 人' : '');
   box.style.display = 'block';
