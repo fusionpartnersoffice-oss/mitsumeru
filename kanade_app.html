@@ -602,9 +602,16 @@ function deleteCandidate(id, ev) {
 }
 
 // board#618 ⑨：本人が「名前を外した結果」の同意を撤回した時、同意を外す（3年の掃除で移らなくなる。不採用の人はクラウドの選考の記録も送り直す）
-function revokeAnonConsent() {
-  const c = cur(); if (!c || !c.scanResult) return;
-  if (!confirm('「' + (c.name||'') + '」の「名前を外した結果」の同意を取り消します。3年たって消す時、結果は名前を外しても残さず、すべて消します。よろしいですか？')) return;
+// 採用した人は出さない（職員台帳へ引き継いだ同意は奏では変わらないため・設計 12/10 09:22）。
+// 不採用の人は、クラウドの選考の記録に番号があれば、名前を外した結果を先に消す。鍵が無い・消せない時は取り消しを止める
+async function revokeAnonConsent() {
+  const c = cur(); if (!c || !c.scanResult || c.judgment === '採用') return;
+  if (!confirm('「' + (c.name||'') + '」の「名前を外した結果」の同意を取り消します。この人の結果は、名前を外しても残しません。よろしいですか？')) return;
+  if (c.judgment === '不採用' && c.senkoId && c.rejectedAt && !isDemoCandidate(c)) {
+    if (!KanadeSenko.token()) { alert('鍵を入れてからもう一度押してください。'); return; }
+    try { await KanadeSenko.revokeAnon(c.senkoId, [c.rejectedAt, c.senkoPrevAt]); }
+    catch (e) { alert('名前を外した結果を消せませんでした。取り消しをやめました。鍵を入れてからもう一度押してください。'); return; }
+  }
   c.scanResult = { ...c.scanResult, consentAnon: false, consentAnonAt: null, consentRevokedAt: new Date().toISOString() };
   save(); touchCandidate(c);
   renderList(); renderInterview(); renderProfile();
@@ -1039,7 +1046,7 @@ function renderProfile() {
         ${optList(JUDGMENT_OPTIONS, c.judgment||JUDGMENT_OPTIONS[0])}
       </select>
     </div>
-    ${c.scanResult ? `<div class="field" style="font-size:12px;">採用スキャンの「名前を外した結果」：${c.scanResult.consentAnon ? `同意あり（${esc(KanadeSenko.localDay(c.scanResult.consentAnonAt||''))}） <button class="btn btn-secondary" style="padding:2px 8px;font-size:11px;" onclick="revokeAnonConsent()">同意を取り消す</button>` : (c.scanResult.consentRevokedAt ? '同意を取り消し済み' : '同意なし')}</div>` : ''}
+    ${c.scanResult ? `<div class="field" style="font-size:12px;">採用スキャンの「名前を外した結果」：${c.scanResult.consentAnon ? `同意あり（${esc(KanadeSenko.localDay(c.scanResult.consentAnonAt||''))}）` + (c.judgment === '採用' ? `<br>採用した人の同意は、職員台帳で取り消せます。` : ` <button class="btn btn-secondary" style="padding:2px 8px;font-size:11px;" onclick="revokeAnonConsent()">同意を取り消す</button>`) : (c.scanResult.consentRevokedAt ? '同意を取り消し済み' : '同意なし')}</div>` : ''}
     <div class="field"><label><input type="checkbox" ${c.isBlacklisted?'checked':''} onchange="updateBasicField('isBlacklisted', this.checked)"> ブラックリスト対象</label></div>
     ${c.isBlacklisted ? `
     <div class="field"><label>ブラックリスト理由</label><textarea oninput="setField('blacklistNote', this.value)">${esc(c.blacklistNote)}</textarea><div class="note-box">書かない物：検査の結果・病気・障害・家族・出身・思想や宗教・労働組合・うわさ</div></div>` : ''}

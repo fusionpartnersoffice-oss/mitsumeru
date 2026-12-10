@@ -129,6 +129,23 @@
     }
     return { removed: removedIds.length, removedIds };
   }
+  // board#618 ⑨ 差し戻し2（設計 12/10 09:22）：同意を取り消す時、クラウドの選考の記録に番号（anonId）があれば
+  // （3年の掃除が途中で止まった形）、staff_anon_results からその番号の行を全部消してから、記録の番号を外す。
+  // 鍵が無い・読めない・消せない時は投げる（呼ぶ側が取り消しを止める）。dates：その人の記録がありうる年（不採用の日・直す前の日）
+  async function revokeAnon(senkoId, dates) {
+    if (!token()) throw new Error('no token');
+    const keys = [...new Set(dates.filter(Boolean).map(keyOf))];
+    for (const key of keys) {
+      const doc = await get(key);
+      const rec = doc.data.find(r => r && r.senkoId === senkoId);
+      if (!rec || !rec.anonId) continue;
+      const cur = await get(ANON_KEY);
+      if (cur.data.some(r => r && r.anonId === rec.anonId)) await put(ANON_KEY, { data: cur.data.filter(r => !(r && r.anonId === rec.anonId)) });
+      const { anonId, ...rest } = rec;
+      const scan = rest.scan ? { ...rest.scan, consentAnon: false, consentAnonAt: null } : rest.scan;
+      await put(key, { data: doc.data.map(r => (r && r.senkoId === senkoId) ? { ...rest, scan } : r) });
+    }
+  }
   // 読んでから書く物は、1つずつ順に動かす（同時に2人を不採用にした時など、後の書き込みが先の分を上書きしないように・board#618 QA差し戻しの確かめ中に開発が見つけた）
   let _chain = Promise.resolve();
   function serial(fn) {
@@ -140,5 +157,5 @@
   }
   window.KanadeSenko = { token, localDay, today, isExpired, keyOf, randomId,
     upsert: serial(upsert), remove: serial(remove), readYear, removeFromTekiseiInbox: serial(removeFromTekiseiInbox),
-    cleanup: serial(cleanup), anonRowsFromSenko, queueAnon, pendingAnon, flushAnon: serial(flushAnon), get, put, ANON_KEY, ANON_PENDING_KEY, FIRST_YEAR };
+    cleanup: serial(cleanup), revokeAnon: serial(revokeAnon), anonRowsFromSenko, queueAnon, pendingAnon, flushAnon: serial(flushAnon), get, put, ANON_KEY, ANON_PENDING_KEY, FIRST_YEAR };
 })();

@@ -999,9 +999,19 @@ function roundsTableHtml(staffId){
   </div>`;
 }
 // board#618 ⑨：本人が「名前を外した結果」の同意を撤回した時、その人の全回の同意を外す（退職で消す時に移らなくなる）
+// board#618 ⑨ 差し戻し2（設計 12/10 09:22）：端末の職員の行に番号（anonId）があれば（退職で消すが途中で止まった形）、
+// staff_anon_results からその番号の行を全部消してから番号を外す。鍵が無い・消せない時は取り消しを止める
 async function revokeAnonConsent(staffId){
   const s=getRoster().find(x=>x.id===staffId);
-  if(!confirm(`${s?.name||''} さんの「名前を外した結果」の同意を、全部の回で取り消します。退職で消す時、結果は名前を外しても残さず、すべて消します。よろしいですか？`)) return;
+  if(!confirm(`${s?.name||''} さんの「名前を外した結果」の同意を、全部の回で取り消します。この人の結果は、名前を外しても残しません。よろしいですか？`)) return;
+  if(s&&s.anonId){
+    if(!scanToken()){ alert('鍵を入れてからもう一度押してください。'); return; }
+    try{
+      const cur=await staffCloudGet(ANON_KEY);
+      if(cur.data.some(r=>r&&r.anonId===s.anonId)) await staffCloudPut(ANON_KEY,{data:cur.data.filter(r=>!(r&&r.anonId===s.anonId))});
+    }catch(e){ alert('名前を外した結果を消せませんでした。取り消しをやめました。鍵を入れてからもう一度押してください。'); return; }
+    const roster=getRoster(); const st=roster.find(x=>x.id===staffId); if(st){ delete st.anonId; saveRoster(roster); }
+  }
   const now=new Date().toISOString();
   saveResults(getResults().map(r=>(r.staffId===staffId&&r.consentAnon)?{...r,consentAnon:false,consentAnonAt:null,consentRevokedAt:now,updatedAt:now}:r));
   renderDiagRows();
