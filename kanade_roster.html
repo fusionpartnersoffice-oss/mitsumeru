@@ -1053,6 +1053,14 @@ function isWithdrawnResult(r,wdMap){
   if(!r||!SCAN_KINDS.includes(r.kind)||!wdMap.has(r.staffId)) return false;
   const t=wdTime(r.takenAt); return t===null||t<=wdTime(wdMap.get(r.staffId));
 }
+// board#647（設計 12/10 11:44）：面接の評価に入っている aiHypothesis は、検査の点数（エゴグラム・エニアグラム・LSRP）から AI が作った物なので、
+// 取り消した日より前の面接の評価からは消す。aiFactCheck_*（4つ）は面接官の根拠メモだけから作る（kanade_app.html checkFactVsOpinion）ので残す。
+// 面接官が付けた点・メモ・判定も残す
+function scrubWithdrawnInterview(r,wdMap){
+  if(!r||r.kind!=='interview'||!wdMap.has(r.staffId)||!r.evaluation||!r.evaluation.aiHypothesis) return r;
+  const t=wdTime(r.takenAt); if(t!==null&&t>wdTime(wdMap.get(r.staffId))) return r;
+  return {...r, evaluation:{...r.evaluation, aiHypothesis:''}};
+}
 function stripWithdrawnDiag(roster){
   let n=0;
   roster.forEach(s=>{
@@ -1088,15 +1096,15 @@ async function withdrawScanConsent(staffId){
       const names=cn.data.some(x=>x&&x.id===staffId)?cn.data.map(x=>(x&&x.id===staffId)?me:x):[...cn.data,me];
       await staffCloudPut('staff_names',{data:names,deleted:cn.deleted});
       const wdMap=new Map([[staffId,at]]);
-      const rest=cr.data.filter(r=>!isWithdrawnResult(r,wdMap));
-      if(rest.length!==cr.data.length) await staffCloudPut('staff_results',{data:rest,deleted:cr.deleted});
+      const rest=cr.data.filter(r=>!isWithdrawnResult(r,wdMap)).map(r=>scrubWithdrawnInterview(r,wdMap));
+      if(JSON.stringify(rest)!==JSON.stringify(cr.data)) await staffCloudPut('staff_results',{data:rest,deleted:cr.deleted});
     }catch(e){ alert('クラウドへ書けなかったので消していません。鍵と通信を確かめて、もう一度押してください。'); return; }
   }
   // クラウドへ書けたので、端末も消す
   const roster=getRoster(); const st=roster.find(x=>x.id===staffId);
   if(st){ st.consentWithdrawnAt=at; st.updatedAt=at; delete st.anonId; stripWithdrawnDiag(roster); saveRoster(roster); }
   const wdMap=new Map([[staffId,at]]);
-  saveResults(getResults().filter(r=>!isWithdrawnResult(r,wdMap)));
+  saveResults(getResults().filter(r=>!isWithdrawnResult(r,wdMap)).map(r=>scrubWithdrawnInterview(r,wdMap)));
   if(editingStaffId===staffId){ DIAG_TYPES.forEach(d=>{ editingDiag[d.key]=null; }); renderDiagRows(); }
   renderRoster();
   alert(`${s.name||''} さんの受検の結果を消しました。`);
@@ -1197,6 +1205,13 @@ async function staffSyncOnce(){
       if(!local) roster.push(applyNameToStaff({id:n.id,status:'在職中',employmentType:'正職員',workStyle:'日勤常勤'},n));
       else if(newer(n,local)) applyNameToStaff(local,n);
     });
+    // board#647（QA 差し戻し 12/10 11:48）：受検の同意を取り消した日は、どちらの行が新しいかに関係なく、遅い方を端末の行に入れる
+    // （端末の行の方が新しい時に、クラウドの取り消した日が消え、古い結果が戻っていたため）。この後、名前の表へもこの日で戻す
+    cn.data.forEach(n=>{
+      if(!n||!n.id||!n.consentWithdrawnAt||delMap.has(n.id)) return;
+      const local=roster.find(s=>s.id===n.id);
+      if(local&&String(n.consentWithdrawnAt)>String(local.consentWithdrawnAt||'')) local.consentWithdrawnAt=n.consentWithdrawnAt;
+    });
     stripWithdrawnDiag(roster);   // board#647：受検の同意を取り消した日より前の診断の記録（TA・PM ほか）を外す
     saveRoster(roster);
     // 結果の表：番号ごとに新しい方を採る。消した人の分は外す
@@ -1205,7 +1220,7 @@ async function staffSyncOnce(){
     cr.data.forEach(r=>{ if(r&&r.id&&(!byId.has(r.id)||newer(r,byId.get(r.id)))) byId.set(r.id,r); });
     // board#647：受検の同意を取り消した人の、取り消した日より前の受検の結果も外す（クラウドから戻らない・クラウドからも消える）
     const wdMap=new Map(roster.filter(s=>s&&s.consentWithdrawnAt).map(s=>[s.id,s.consentWithdrawnAt]));
-    const results=[...byId.values()].filter(r=>!delMap.has(r.staffId)&&!isWithdrawnResult(r,wdMap));
+    const results=[...byId.values()].filter(r=>!delMap.has(r.staffId)&&!isWithdrawnResult(r,wdMap)).map(r=>scrubWithdrawnInterview(r,wdMap));
     saveResults(results);
     // 送る物（デモの職員と、退職済みの職員は送らない。クラウドにある退職済みの人の分は外して書く・board#618 ③）
     const retired=new Set(roster.filter(s=>s.status==='退職済み').map(s=>s.id));
