@@ -597,6 +597,38 @@ function stripRetiredScores(){
   if(n) localStorage.setItem('nagi_retired', JSON.stringify(out));
   return n;
 }
+// board#642（設計 12/10 10:50）：軸D にも、凪（nagi_system.html）と同じ「職員台帳に居なくなった人の結果を外す」を入れる（凪の関数を写した）
+function getRetired(){ try{ return JSON.parse(localStorage.getItem('nagi_retired')||'[]'); }catch{ return []; } }
+function saveRetiredList(r){ localStorage.setItem('nagi_retired',JSON.stringify(r)); }
+// board#618 同意書の照らし（設計 12/10 09:46 の2・09:58 の3）：職員台帳から取り込んだ人（rosterId のある人）で、職員台帳に居なくなった人は、
+// 受検の結果（ミツメルスキャン・採用スキャンから入ったエゴグラム・エニアグラム・LSRP）を外し、職員台帳の番号も外す。
+// 退職者アーカイブ（nagi_retired）に移した人も同じ。名前・日付・TA・PM（同意書の①②③の外）は触らない。職員台帳とつながっていない人も触らない。
+// その端末に職員台帳の保存が無い・空の時は外さない（職員台帳を使っていない端末で、全員の結果が外れてしまうため）。開いた時と同期の時に走らせる
+const NAGI_NOROSTER_MSG = 'この端末に職員台帳が無いので、辞めた人の結果を外す確かめをしていません';
+function goneRosterCheck(){
+  let roster=[]; try{ roster=JSON.parse(localStorage.getItem('kanade_roster_staff')||'[]'); }catch{ roster=[]; }
+  const linked = getAllStaff().filter(s=>s&&s.rosterId).length + getRetired().filter(s=>s&&s.rosterId).length;
+  if(!Array.isArray(roster)||!roster.length) return { count:0, noRoster: linked>0, isGone:()=>false };
+  const ids = new Set(roster.map(s=>s&&s.id).filter(Boolean));
+  const isGone = s => !!(s && s.rosterId && !ids.has(s.rosterId));
+  return { count: getAllStaff().filter(isGone).length + getRetired().filter(isGone).length, noRoster:false, isGone };
+}
+function stripGoneRosterStaff(){
+  const g = goneRosterCheck();
+  if(g.count){
+    const stripScan = s => { const { rosterId, rcRaw, ...rest } = s; return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, rosterGoneAt:new Date().toISOString() }; };
+    save('nagi_staff', getAllStaff().map(s=>g.isGone(s)?stripScan(s):s));
+    saveRetiredList(getRetired().map(s=>g.isGone(s)?stripScan(s):s));
+  }
+  // 外さなかった時（この端末に職員台帳が無い）は、画面の上に1行出す
+  let box=document.getElementById('nagi-noroster-notice');
+  if(g.noRoster){
+    if(!box){ box=document.createElement('div'); box.id='nagi-noroster-notice'; box.style.cssText='padding:8px 12px;margin:8px;border:1px solid var(--warn,#e65100);border-radius:6px;font-size:0.8rem;'; document.body.insertBefore(box, document.body.firstChild); }
+    box.textContent='⚠️ '+NAGI_NOROSTER_MSG+'。';
+  } else if(box) box.remove();
+  return g.count;
+}
+
 function showUnlinkedScoreNotice(){
   const list=getAllStaff().filter(s=>s && !s.rosterId && hasScanScore(s));
   const cnt=list.length;
@@ -725,6 +757,7 @@ function confirmReject(){
 document.addEventListener('DOMContentLoaded', ()=>{
   stripRetiredScores();        // board#642（設計 12/10 10:46）：退職者アーカイブの受検の結果を外す
   stripCandidateScores();      // board#642：前の採用スキャンの点数を外す・不採用から3年過ぎた人を消す
+  stripGoneRosterStaff();      // board#642（設計 12/10 10:50）：職員台帳に居なくなった人の結果を外す（職員台帳の保存が無い端末では外さず1行）
   showUnlinkedScoreNotice();   // board#642：職員台帳とつながっていない職員で結果がある人の人数
   refreshCorpSelect();
   renderStaffList();
