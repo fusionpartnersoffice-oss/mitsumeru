@@ -2625,7 +2625,7 @@ async function runAIEveningAnalysis(promptContext) {
     ? `※夜の締め後 HP=${endHP}/MP=${endMP} で低エネルギー。明日の追加タスクは最大2つまでに絞ること。`
     : '';
 
-  const prompt = `あなたはFusion Partners代表の「SuccessOS 統合経営参謀」です。
+  const prompt = `あなたは使う人の「SuccessOS 統合経営参謀」です。
 
 ${eveSummary || ''}
 
@@ -3226,7 +3226,7 @@ async function generateWeeklySummary() {
   const startDate = (() => { const d = new Date(today); d.setDate(today.getDate() - 6); return localDateStr(d); })();
   const endDate = localDateStr(today);
 
-  const prompt = `あなたはFusion Partners代表の「SuccessOS 統合経営参謀」です。
+  const prompt = `あなたは使う人の「SuccessOS 統合経営参謀」です。
 以下は${startDate}〜${endDate}の7日間の記録です。週次サマリーを生成してください。
 上記の記録に書かれていない出来事・要因を創作しないこと。記録にない場合は「特になし」と書くこと。
 
