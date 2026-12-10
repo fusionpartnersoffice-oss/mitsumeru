@@ -622,9 +622,6 @@ tr:hover td{background:rgba(79,195,247,0.03);}
         </select>
       </div>
     </div>
-    <div style="margin-bottom:12px;">
-      <button class="btn btn-secondary btn-sm" onclick="openScanImportForStaff()">📋 スキャンJSONからインポート</button>
-    </div>
 
     <div style="border-top:1px solid var(--border);padding-top:10px;margin-bottom:10px;font-size:0.75rem;color:var(--sub);">● 備考・コメント（管理者メモ）</div>
     <div class="form-group">
@@ -634,22 +631,6 @@ tr:hover td{background:rgba(79,195,247,0.03);}
     <div style="display:flex;gap:10px;margin-top:4px;">
       <button class="btn btn-primary" onclick="saveStaff()" style="flex:1;">💾 保存</button>
       <button class="btn btn-secondary" onclick="closeModal('modal-staff')" style="flex:1;">キャンセル</button>
-    </div>
-  </div>
-</div>
-
-<!-- ══════════════════════════════════════
-     MODAL: スキャンJSONインポート
-══════════════════════════════════════ -->
-<div class="modal-overlay" id="modal-scan-import" onclick="if(event.target===this)closeModal('modal-scan-import')">
-  <div class="modal">
-    <button class="modal-close" onclick="closeModal('modal-scan-import')">✕</button>
-    <div class="modal-title">📋 スキャンJSON インポート</div>
-    <p style="font-size:0.78rem;color:var(--sub);margin-bottom:10px;">ミツメルスキャンの「📋 コピー」ボタンで取得したJSONを貼り付けてください。</p>
-    <textarea id="scan-import-ta" rows="8" style="width:100%;font-size:0.75rem;font-family:monospace;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);resize:vertical;" placeholder='{"lsrp":{...},"egogram":{...},"enneagram":{...}}'></textarea>
-    <div style="display:flex;gap:10px;margin-top:12px;">
-      <button class="btn btn-primary" onclick="applyScanImport()" style="flex:1;">反映する</button>
-      <button class="btn btn-secondary" onclick="closeModal('modal-scan-import')" style="flex:1;">キャンセル</button>
     </div>
   </div>
 </div>
@@ -2475,54 +2456,7 @@ function hardDeleteBlacklist(idx){
   renderBlacklist();
 }
 
-// ════════════════════════════════════════════════════
-//  スキャンJSONインポート（スタッフ入力補助）
-// ════════════════════════════════════════════════════
-
-function openScanImportForStaff(){
-  document.getElementById('scan-import-ta').value='';
-  openModal('modal-scan-import');
-}
-
-function applyScanImport(){
-  const raw=document.getElementById('scan-import-ta').value.trim();
-  let data;
-  try{ data=JSON.parse(raw); }catch(e){ alert('JSONの形式が正しくありません'); return; }
-
-  // エゴグラム
-  if(data.egogram){
-    const eg=data.egogram;
-    ['cp','np','a','fc','ac'].forEach(k=>{
-      const el=document.getElementById('ego-'+k);
-      if(el&&eg[k.toUpperCase()]!==undefined) el.value=eg[k.toUpperCase()];
-    });
-  }
-  // エニアグラム
-  if(data.enneagram?.top3){
-    data.enneagram.top3.slice(0,3).forEach((item,i)=>{
-      const el=document.getElementById(['enn1','enn2','enn3'][i]);
-      if(el) el.value=item.type||'';
-    });
-  }
-  // LSRP
-  if(data.lsrp){
-    const total=n(data.lsrp.total);
-    const el=document.getElementById('lsrp-total');
-    if(el) el.value=total;
-    const lv=document.getElementById('lsrp-level');
-    if(lv){
-      const lvl=data.lsrp.level||'';
-      if(lvl.includes('危険')) lv.value='危険';
-      else if(lvl.includes('警戒')) lv.value='警戒';
-      else lv.value='安全';
-    }
-  }
-  // 名前（あれば）
-  if(data.name){ const el=document.getElementById('staff-name'); if(el&&!el.value) el.value=data.name; }
-
-  closeModal('modal-scan-import');
-  alert('スキャンデータを反映しました。');
-}
+// board#618 ⑤：「スキャンJSONからインポート」（openScanImportForStaff・applyScanImport）は外した（職員台帳を通らない凪への近道のため）
 
 // ════════════════════════════════════════════════════
 //  一括インポート（ミツメルスキャン roster）

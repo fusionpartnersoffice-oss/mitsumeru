@@ -241,6 +241,12 @@
     <p id="result-date" style="color:var(--sub);font-size:0.82rem;margin-top:4px;"></p>
   </div>
 
+  <!-- 受験者向け：受け取り箱への保存の結果だけを出す（board#618 案の6 1・⑥⑦：結果の画面のいちばん上） -->
+  <div id="send-section" style="text-align:center;padding:16px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px;">
+    <div style="font-size:1.1rem;font-weight:bold;color:var(--fg);margin-bottom:8px;">✅ 診断が完了しました</div>
+    <div id="send-ok" style="margin-top:8px;font-size:0.95rem;color:var(--sub);">結果を担当者へ送っています…</div>
+  </div>
+
   <div class="result-section">
     <h3>🧠 LSRP ── 対人行動リスク評価</h3>
     <div class="result-card" id="lsrp-result"></div>
@@ -256,12 +262,6 @@
   <div class="result-section">
     <h3>🌐 エニアグラム ── タイプ分析</h3>
     <div class="result-card" id="enneagram-result"></div>
-  </div>
-
-  <!-- 受験者向け：受け取り箱への保存の結果だけを出す（board#618 案の6 1：送るボタンと凪へのリンクは外した） -->
-  <div id="send-section" style="text-align:center;padding:24px 16px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px;">
-    <div style="font-size:1.1rem;font-weight:bold;color:var(--fg);margin-bottom:8px;">✅ 診断が完了しました</div>
-    <div id="send-ok" style="margin-top:8px;font-size:0.95rem;color:var(--sub);">結果を担当者へ送っています…</div>
   </div>
 
   <!-- 管理者向け：詳細データ（デフォルト非表示） -->
@@ -847,6 +847,7 @@ function autoSaveToRoster() {
   roster.unshift(lastResult);
   localStorage.setItem(ROSTER_KEY, JSON.stringify(roster));
   const msg = document.getElementById('send-ok');
+  if (msg) { msg.textContent = '結果を担当者へ送っています…'; msg.style.color = 'var(--sub)'; }
   cloudSaveRoster(roster).then(ok => {
     if (!msg) return;
     msg.textContent = ok ? '結果は担当者に届きました' : '届きませんでした。担当者に伝えてください';
@@ -1049,6 +1050,7 @@ function resetAll() {
   answers = { lsrp: new Array(26).fill(null), egogram: new Array(30).fill(null), enneagram: new Array(90).fill(null) };
   document.querySelectorAll('input[type=radio]').forEach(r => r.checked = false);
   ['corp-name','office-name','name-sei','name-mei','name-sei-kana','name-mei-kana'].forEach(id => document.getElementById(id).value = '');
+  const consent = document.getElementById('consent-anon'); if (consent) consent.checked = false;   // board#618 ①：前の人の同意を次の人に残さない
   lastResult = null;
   goTo(0);
 }

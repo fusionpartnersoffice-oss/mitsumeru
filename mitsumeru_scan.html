@@ -241,6 +241,12 @@
     <p id="result-date" style="color:var(--sub);font-size:0.82rem;margin-top:4px;"></p>
   </div>
 
+  <!-- 受験者向け：受け取り箱への保存の結果だけを出す（board#618 案の6 1・⑥⑦：結果の画面のいちばん上） -->
+  <div id="send-section" style="text-align:center;padding:16px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px;">
+    <div style="font-size:1.1rem;font-weight:bold;color:var(--fg);margin-bottom:8px;">✅ 診断が完了しました</div>
+    <div id="send-ok" style="margin-top:8px;font-size:0.95rem;color:var(--sub);">結果を担当者へ送っています…</div>
+  </div>
+
   <div class="result-section">
     <h3>🧠 LSRP ── 対人行動リスク評価</h3>
     <div class="result-card" id="lsrp-result"></div>
@@ -259,14 +265,11 @@
   </div>
 
   <div class="result-section">
-    <h3>📋 凪システム連携用データ</h3>
-    <div class="export-box" id="export-text"></div>
+    <!-- board#618 ⑤：「📋 凪システム連携用データ」「📋 コピー」は外した（職員台帳を通らない凪への近道のため） -->
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button class="btn btn-primary btn-sm" onclick="copyExport()">📋 コピー</button>
       <button class="btn btn-success btn-sm" onclick="saveToRoster()">💾 受検者リストに保存</button>
       <button class="btn btn-primary btn-sm" onclick="copyForKanadeRoster()">📇 職員台帳へコピー</button>
       <button class="btn btn-print btn-sm" onclick="window.print()">🖨️ 印刷 / PDF保存</button>
-      <span id="copy-ok" style="color:var(--accent2);font-size:0.8rem;align-self:center;display:none;">✓ コピーしました</span>
       <span id="save-ok" style="color:var(--accent2);font-size:0.8rem;align-self:center;display:none;">✓ 保存しました</span>
       <span id="kanade-copy-ok" style="color:var(--accent2);font-size:0.8rem;align-self:center;display:none;">✓ 職員台帳用にコピーしました</span>
     </div>
@@ -710,7 +713,6 @@ function showResults() {
       allScores: Object.fromEntries(enn.sorted.map(([t,s]) => [`T${t}`,s]))
     }
   };
-  document.getElementById('export-text').textContent = JSON.stringify(exportData, null, 2);
 
   lastResult = {
     ...exportData,
@@ -747,13 +749,18 @@ const CLOUD_ROSTER_KEY = 'scan_roster';
 async function cloudSaveRoster(roster, withToken) {
   try {
     const t = withToken ? (localStorage.getItem('mitsumeru_scan_access_token') || '').trim() : '';
-    await fetch(`${SYNC_URL}?key=${encodeURIComponent(CLOUD_ROSTER_KEY)}` + (t ? `&token=${encodeURIComponent(t)}` : ''), {
+    const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(CLOUD_ROSTER_KEY)}` + (t ? `&token=${encodeURIComponent(t)}` : ''), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data: roster, _ts: Date.now() }),
     });
+    // board#618 ⑥：受け取り箱へ入ったかを、応答の ok で返す（採用スキャンと同じ）
+    if (!res.ok) return false;
+    const j = await res.json().catch(() => null);
+    return !!(j && j.ok);
   } catch (e) {
     // オフライン等での失敗はローカル保存を妨げない（クラウド同期は追加機能のため）
+    return false;
   }
 }
 
@@ -815,7 +822,13 @@ function autoSaveToRoster() {
   if (roster.some(r => r.savedAt === lastResult.savedAt)) return;
   roster.unshift(lastResult);
   localStorage.setItem(ROSTER_KEY, JSON.stringify(roster));
-  cloudSaveRoster(roster);
+  const msg = document.getElementById('send-ok');
+  if (msg) { msg.textContent = '結果を担当者へ送っています…'; msg.style.color = 'var(--sub)'; }
+  cloudSaveRoster(roster).then(ok => {
+    if (!msg) return;
+    msg.textContent = ok ? '結果は担当者に届きました' : '届きませんでした。担当者に伝えてください';
+    msg.style.color = ok ? 'var(--accent2)' : 'var(--danger)';
+  });
 }
 
 // 実機確認用デモデータ（2026-08-18・柴山さんご依頼。受検者一覧が0件の時だけ投入）
@@ -970,19 +983,13 @@ function exportCSV() {
 // ユーティリティ
 // ═══════════════════════════════════════════════
 
-function copyExport() {
-  navigator.clipboard.writeText(document.getElementById('export-text').textContent).then(() => {
-    const ok = document.getElementById('copy-ok');
-    ok.style.display = 'inline';
-    setTimeout(() => { ok.style.display = 'none'; }, 2000);
-  });
-}
 
 function resetAll() {
   if (!confirm('回答をリセットして最初からやり直しますか？')) return;
   answers = { lsrp: new Array(26).fill(null), egogram: new Array(30).fill(null), enneagram: new Array(90).fill(null) };
   document.querySelectorAll('input[type=radio]').forEach(r => r.checked = false);
   ['corp-name','office-name','name-sei','name-mei','name-sei-kana','name-mei-kana'].forEach(id => document.getElementById(id).value = '');
+  const consent = document.getElementById('consent-anon'); if (consent) consent.checked = false;   // board#618 ①：前の人の同意を次の人に残さない
   lastResult = null;
   goTo(0);
 }
