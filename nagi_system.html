@@ -465,8 +465,8 @@ tr:hover td{background:rgba(79,195,247,0.03);}
 ══════════════════════════════════════ -->
 <div class="page" id="page-blacklist">
   <div class="section">
-    <div class="section-title">🚫 不採用者アーカイブ（保存：5年）</div>
-    <div style="font-size:0.75rem;color:var(--sub);margin-bottom:12px;">不採用者のデータを5年間保管します。同一人物が再応募した際に自動アラートが表示されます。</div>
+    <div class="section-title">🚫 不採用者アーカイブ（保存：3年）</div>
+    <div style="font-size:0.75rem;color:var(--sub);margin-bottom:12px;">不採用者のデータを、不採用の日から3年間保管します。同一人物が再応募した際に自動アラートが表示されます。</div>
     <div class="table-wrap">
       <table>
         <thead>
@@ -779,7 +779,7 @@ tr:hover td{background:rgba(79,195,247,0.03);}
     <input type="hidden" id="reject-candidate-idx">
     <div style="font-size:0.82rem;color:var(--sub);margin-bottom:14px;">
       <span id="reject-candidate-name" style="font-weight:700;color:var(--text);"></span> をブラックリストに移動します。<br>
-      <span style="font-size:0.72rem;">データは法令に基づき5年間保管されます。再応募時に自動アラートが表示されます。</span>
+      <span style="font-size:0.72rem;">データは不採用の日から3年間保管されます。再応募時に自動アラートが表示されます。</span>
     </div>
     <div style="margin-bottom:18px;">
       <label style="font-size:0.75rem;color:var(--sub);display:block;margin-bottom:4px;">不採用理由（任意）</label>
@@ -2279,6 +2279,27 @@ function checkBlacklist(name){
   return bl.find(b=>(b.name||'').trim()===(name||'').trim());
 }
 
+// board#642（設計 12/10 10:36）：#618 の前に採用スキャンが凪の候補者リストへ点数ごと書いていた分の、点数・型を外す。
+// 名前・ふりがな・法人・事業所・日付だけ残す（職員の結果は職員台帳から取り込む）。不採用者アーカイブ（nagi_blacklist）も同じに外し、
+// 保存期限は不採用の日から3年（同意書：採用しないと決めた日から3年残し、その後消します）より長ければ3年へ縮める。開いた時に走らせる
+const CANDIDATE_KEEP=['id','sei','mei','seiKana','meiKana','name','nameKana','corp','office','date','savedAt','sentAt','source'];
+const BLACKLIST_KEEP=CANDIDATE_KEEP.concat(['rejectDate','reason','retentionUntil']);
+function plus3y(d){ const t=new Date(d); if(isNaN(t)) return null; t.setFullYear(t.getFullYear()+3); return t.toISOString().slice(0,10); }
+function keepOnly(o, keys){ const r={}; keys.forEach(k=>{ if(o&&o[k]!==undefined) r[k]=o[k]; }); return r; }
+function stripCandidateScores(){
+  const cands=getCandidates();
+  const cOut=cands.map(c=>keepOnly(c, CANDIDATE_KEEP));
+  if(JSON.stringify(cOut)!==JSON.stringify(cands)) saveCandidates(cOut);
+  const bl=getBlacklist();
+  const bOut=bl.map(b=>{
+    const r=keepOnly(b, BLACKLIST_KEEP);
+    const lim=plus3y(r.rejectDate);
+    if(lim && (!r.retentionUntil || r.retentionUntil>lim)) r.retentionUntil=lim;
+    return r;
+  });
+  if(JSON.stringify(bOut)!==JSON.stringify(bl)) saveBlacklist(bOut);
+}
+
 function renderCandidates(){
   const list=getCandidates();
   const tbody=document.getElementById('candidate-tbody');
@@ -2355,14 +2376,14 @@ function confirmHire(){
   const candidates=getCandidates();
   const c=candidates[idx];
   if(!c) return;
-  // スタッフレコードを生成（診断データを引き継ぐ）
+  // スタッフレコードを生成。採用スキャンの点数は写さない（職員の結果は職員台帳から取り込む・board#642）
   const staffRec={
     id: uid(), corpId, officeId,
     name: c.name, nameKana: c.nameKana||'', role,
-    lsrp: c.lsrp||( c.lsrpTotal?{total:c.lsrpTotal, levelShort:c.lsrpLevelShort}:null ),
-    ego: c.egogram ? {CP:c.egogram.CP,NP:c.egogram.NP,A:c.egogram.A,FC:c.egogram.FC,AC:c.egogram.AC} : {},
-    enn: c.enneagram?.top3?.map(t=>({type:t.type||'',name:t.name||'',score:t.score||0}))||[],
-    rcRaw: c.rcRaw||0,
+    lsrp: null,
+    ego: {CP:0,NP:0,A:0,FC:0,AC:0},
+    enn: [],
+    rcRaw: 0,
     task:0, social:0, p:0, m:0, ksa:0,
     memos:[], transferHistory:[],
     note:`ミツメルスキャンより採用登録（${new Date().toISOString().slice(0,10)}）`,
@@ -2399,8 +2420,8 @@ function confirmReject(){
   const c=candidates[idx];
   if(!c) return;
   const rejectDate=new Date().toISOString().slice(0,10);
-  const retentionUntil=new Date(new Date().setFullYear(new Date().getFullYear()+5)).toISOString().slice(0,10);
-  const blRec={...c, rejectDate, reason, retentionUntil};
+  const retentionUntil=plus3y(rejectDate);   // 不採用の日から3年（board#642）
+  const blRec={...keepOnly(c, CANDIDATE_KEEP), rejectDate, reason, retentionUntil};   // 点数・型は入れない
   const bl=getBlacklist();
   bl.unshift(blRec);
   saveBlacklist(bl);
@@ -4097,6 +4118,7 @@ function renderMitsumeruStatus(d, dateStr){
 }
 
 function init(){
+  stripCandidateScores();   // board#642：#618 の前の採用スキャンの点数を、候補者リスト・不採用者アーカイブから外す
   stripGoneRosterStaff();   // board#618（設計 12/10 09:58 の3）：開いた時にも、職員台帳に居なくなった人の結果を外す
   refreshCorpSelector();
   refreshOfficeSelectors();
