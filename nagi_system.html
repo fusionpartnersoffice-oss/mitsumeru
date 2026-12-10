@@ -2562,6 +2562,15 @@ function findOrCreateCorp(name){
 
 // board#618 2-2：取り込みで同じ人を探すのは同じ法人の中だけ（ほかの法人の職員と名前で突き合わせない・専務の契約案 第5項）。
 // 法人が分からない時・同じ法人に見つからない時は null（呼び出し元は今まで通り、新しい人として登録するか未マッチにする）
+// board#647：職員台帳で受検の同意を取り消した人には、取り消した日より前（日付の分からない分も）の TA・PM・URL の結果を取り込まない
+function withdrawnSkip(staff, savedAt){
+  if(!staff||!staff.rosterId) return false;
+  let roster=[]; try{ roster=JSON.parse(localStorage.getItem('kanade_roster_staff')||'[]'); }catch{ roster=[]; }
+  const st=(Array.isArray(roster)?roster:[]).find(x=>x&&x.id===staff.rosterId);
+  if(!st||!st.consentWithdrawnAt) return false;
+  const t=Date.parse(savedAt||''), w=Date.parse(st.consentWithdrawnAt);
+  return isNaN(t)||t<=w;
+}
 function findStaffSameCorp(allStaff,allOffices,r){
   // board#643（設計 12/10 11:25）：取り込む先は、職員台帳とつながっていて（rosterId あり）、職員台帳から外れていない（rosterGoneAt なし）職員だけ。
   // 辞めて外した人・職員台帳とつながらない人には当てず、呼び出し元の「見つからない」に入れる
@@ -2734,6 +2743,24 @@ function goneRosterCheck(){
   const isGone = s => !!(s && s.rosterId && !ids.has(s.rosterId));
   return { count: getAllStaff().filter(isGone).length + getRetired().filter(isGone).length, noRoster:false, isGone };
 }
+// board#647（設計 12/10 11:36）：職員台帳で「受検の同意を取り消した」人（consentWithdrawnAt）は、受検の結果
+// （エゴグラム・エニアグラム・LSRP・rcRaw・TA・PM）を外す。職員の行と職員台帳の番号は残す（在職中。取り消した後に受け直した分は、
+// 次の同期で職員台帳・TA/PM の名簿から入る）。同じ取り消しで外すのは1回だけ（consentStripAt に取り消した日を残す）
+function stripWithdrawnStaff(){
+  let roster=[]; try{ roster=JSON.parse(localStorage.getItem('kanade_roster_staff')||'[]'); }catch{ roster=[]; }
+  if(!Array.isArray(roster)) return 0;
+  const wd=new Map(roster.filter(s=>s&&s.id&&s.consentWithdrawnAt).map(s=>[s.id,s.consentWithdrawnAt]));
+  if(!wd.size) return 0;
+  let n=0;
+  const out=getAllStaff().map(s=>{
+    if(!(s&&s.rosterId&&wd.has(s.rosterId)&&s.consentStripAt!==wd.get(s.rosterId))) return s;
+    n++;
+    const { rcRaw, ...rest } = stripTaPm(s);
+    return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, consentStripAt:wd.get(s.rosterId) };
+  });
+  if(n) save('nagi_staff', out);
+  return n;
+}
 function stripGoneRosterStaff(){
   const g = goneRosterCheck();
   if(g.count){
@@ -2781,11 +2808,14 @@ function autoSyncAll(){
 
   // ── STEP0: 職員台帳に居なくなった人の受検の結果を外す ──
   if(goneStaff) stripGoneRosterStaff();
+  stripWithdrawnStaff();   // board#647：受検の同意を取り消した人の結果を外す（STEP1 で、取り消した後に受け直した分だけ入れ直す）
 
   // ── STEP1: 職員台帳 → スタッフ登録・更新（結果は職員台帳のいちばん新しい回）──
   // 職員台帳と凪は同じ法人・事業所の表（nagi_corps・nagi_offices）を使うので、法人・事業所の番号をそのまま使う
   function latestScan(staffId){
-    return rosterResults.filter(x=>x&&x.staffId===staffId&&(x.kind==='tekiseiScan'||x.kind==='mitsumeruScan'))
+    // board#647：受検の同意を取り消した日より前の回は使わない（職員台帳でも消しているが、念のため）
+    const w=Date.parse((rosterStaff.find(s=>s&&s.id===staffId)||{}).consentWithdrawnAt||'');
+    return rosterResults.filter(x=>x&&x.staffId===staffId&&(x.kind==='tekiseiScan'||x.kind==='mitsumeruScan')&&(isNaN(w)||Date.parse(x.takenAt)>w))
       .sort((a,b)=>(b.round||0)-(a.round||0))[0]||null;
   }
   const allStaff = getAllStaff();
@@ -2827,6 +2857,7 @@ function autoSyncAll(){
     let staff = findStaffSameCorp(allStaff2, allOffices2, r);
     // board#643（設計 12/10 11:11 の3）：見つからない人は、職員台帳とつながらない職員を新しく作らず、取り込まない
     if(!staff){ notFoundNames.push(name); return; }
+    if(withdrawnSkip(staff, r.savedAt)) return;   // board#647
     if(r.task!=null)   staff.task=Number(r.task)||0;
     if(r.social!=null) staff.social=Number(r.social)||0;
     if(r.ksa!=null)    staff.ksa=Number(r.ksa)||0;
@@ -2846,6 +2877,7 @@ function autoSyncAll(){
     if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
     let staff = findStaffSameCorp(allStaff3, allOffices3, r);
     if(!staff){ notFoundNames.push(name); return; }   // board#643：作らない（STEP2 と同じ）
+    if(withdrawnSkip(staff, r.savedAt)) return;   // board#647
     if(r.p!=null) staff.p=Number(r.p)||0;
     if(r.m!=null) staff.m=Number(r.m)||0;
     if(r.pmStyle) staff.pmStyle=r.pmStyle;
@@ -2896,6 +2928,7 @@ function executeUnifiedImport(){
       if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
       let staff=findStaffSameCorp(allStaff,allOffices,r);
       if(!staff){ taNotFound++; return; }
+      if(withdrawnSkip(staff, r.savedAt)) return;   // board#647
       if(r.task!=null)   staff.task=Number(r.task)||0;
       if(r.social!=null) staff.social=Number(r.social)||0;
       if(r.ksa!=null)    staff.ksa=Number(r.ksa)||0;
@@ -2917,6 +2950,7 @@ function executeUnifiedImport(){
       if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
       let staff=findStaffSameCorp(allStaff,allOffices,r);
       if(!staff){ pmNotFound++; return; }
+      if(withdrawnSkip(staff, r.savedAt)) return;   // board#647
       if(r.p!=null) staff.p=Number(r.p)||0;
       if(r.m!=null) staff.m=Number(r.m)||0;
       if(r.pmStyle) staff.pmStyle=r.pmStyle;
@@ -2970,6 +3004,7 @@ function executePMImport(){
     if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
     let staff=findStaffSameCorp(allStaff,allOffices,r);
     if(!staff){ notFound++; return; }
+    if(withdrawnSkip(staff, r.savedAt)) return;   // board#647
     if(r.p!=null) staff.p=Number(r.p)||0;
     if(r.m!=null) staff.m=Number(r.m)||0;
     if(r.pmStyle) staff.pmStyle=r.pmStyle;
@@ -3029,6 +3064,7 @@ function executeTAImport(){
     let staff=findStaffSameCorp(allStaff,allOffices,r);
 
     if(!staff){ notFound++; return; }
+    if(withdrawnSkip(staff, r.savedAt)) return;   // board#647
 
     // Task/Social/KSA を上書き
     if(r.task!=null)   staff.task=Number(r.task)||0;
@@ -3287,6 +3323,7 @@ function checkURLImport(){
       // 職員台帳とつながらない職員（と法人・事業所）を新しく作らず、取り込まない
       let staff=findStaffSameCorp(allStaff, getAllOffices(), {name, corp:entry.corp, office:entry.office});
       if(!staff){ notFoundNames.push(name); return; }
+      if(withdrawnSkip(staff, r.savedAt)) return;   // board#647
       updated++;
 
       // エゴグラム
@@ -4154,6 +4191,7 @@ function init(){
   stripCandidateScores();   // board#642：#618 の前の採用スキャンの点数を、候補者リスト・不採用者アーカイブから外す。不採用から3年過ぎた人は消す
   stripRetiredScores();     // board#642（設計 12/10 10:46）：退職者アーカイブの受検の結果を外す
   stripGoneRosterStaff();   // board#618（設計 12/10 09:58 の3）
+  stripWithdrawnStaff();    // board#647：受検の同意を取り消した人の結果を外す
   showUnlinkedScoreNotice();   // board#642（設計 12/10 10:43 の2）：開いた時にも、職員台帳に居なくなった人の結果を外す
   refreshCorpSelector();
   refreshOfficeSelectors();

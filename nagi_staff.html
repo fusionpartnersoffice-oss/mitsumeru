@@ -616,6 +616,24 @@ function goneRosterCheck(){
   const isGone = s => !!(s && s.rosterId && !ids.has(s.rosterId));
   return { count: getAllStaff().filter(isGone).length + getRetired().filter(isGone).length, noRoster:false, isGone };
 }
+// board#647（設計 12/10 11:36）：職員台帳で「受検の同意を取り消した」人（consentWithdrawnAt）は、受検の結果
+// （エゴグラム・エニアグラム・LSRP・rcRaw・TA・PM）を外す。職員の行と職員台帳の番号は残す（在職中。取り消した後に受け直した分は、
+// 次の同期で職員台帳・TA/PM の名簿から入る）。同じ取り消しで外すのは1回だけ（consentStripAt に取り消した日を残す）
+function stripWithdrawnStaff(){
+  let roster=[]; try{ roster=JSON.parse(localStorage.getItem('kanade_roster_staff')||'[]'); }catch{ roster=[]; }
+  if(!Array.isArray(roster)) return 0;
+  const wd=new Map(roster.filter(s=>s&&s.id&&s.consentWithdrawnAt).map(s=>[s.id,s.consentWithdrawnAt]));
+  if(!wd.size) return 0;
+  let n=0;
+  const out=getAllStaff().map(s=>{
+    if(!(s&&s.rosterId&&wd.has(s.rosterId)&&s.consentStripAt!==wd.get(s.rosterId))) return s;
+    n++;
+    const { rcRaw, ...rest } = stripTaPm(s);
+    return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, consentStripAt:wd.get(s.rosterId) };
+  });
+  if(n) save('nagi_staff', out);
+  return n;
+}
 function stripGoneRosterStaff(){
   const g = goneRosterCheck();
   if(g.count){
@@ -760,6 +778,7 @@ function confirmReject(){
 document.addEventListener('DOMContentLoaded', ()=>{
   stripRetiredScores();        // board#642（設計 12/10 10:46）：退職者アーカイブの受検の結果を外す
   stripCandidateScores();      // board#642：前の採用スキャンの点数を外す・不採用から3年過ぎた人を消す
+  stripWithdrawnStaff();       // board#647：受検の同意を取り消した人の結果を外す
   stripGoneRosterStaff();      // board#642（設計 12/10 10:50）：職員台帳に居なくなった人の結果を外す（職員台帳の保存が無い端末では外さず1行）
   showUnlinkedScoreNotice();   // board#642：職員台帳とつながっていない職員で結果がある人の人数
   refreshCorpSelect();

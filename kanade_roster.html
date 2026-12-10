@@ -581,9 +581,16 @@ function renderDiagRows(){
         <button class="btn btn-primary btn-xs" onclick="pasteDiag('${d.key}','${d.type}')">登録</button>
       </div>
     </div>`;
-  }).join('');
+  }).join('') + withdrawRowHtml(editingStaffId);
 }
 function clearDiag(key){ editingDiag[key]=null; renderDiagRows(); }
+// board#647：その人の画面の下に「受検の同意を取り消す（結果を消す）」を出す（登録済みの人だけ）
+function withdrawRowHtml(staffId){
+  const s=staffId?getRoster().find(x=>x.id===staffId):null;
+  if(!s) return '';
+  const done=s.consentWithdrawnAt?`<div style="font-size:0.75rem;margin-bottom:6px;">受検の同意を取り消した日：${esc(localDay(s.consentWithdrawnAt))}（この日より前の受検の結果は消しました）</div>`:'';
+  return `<div style="margin-bottom:10px;padding:8px;background:var(--bg);border-radius:6px;">${done}<button class="btn btn-danger btn-xs" onclick="withdrawScanConsent('${esc(staffId)}')">受検の同意を取り消す（結果を消す）</button></div>`;
+}
 function pasteDiag(key, expectedType){
   const raw = document.getElementById('diag-paste-'+key).value.trim();
   if(!raw){ alert('貼り付け内容が空です'); return; }
@@ -845,6 +852,8 @@ function confirmSaveStaff(){
     diagTaScan: editingDiag.diagTaScan||null,
     diagPmScan: editingDiag.diagPmScan||null,
     diagInterviewAptitude: editingDiag.diagInterviewAptitude||null,
+    // board#647：受検の同意を取り消した日は、編集で保存しても消さない
+    consentWithdrawnAt: (editingStaffId&&getRoster().find(s=>s.id===editingStaffId)?.consentWithdrawnAt)||null,
   };
   const roster=getRoster();
   if(editingStaffId){
@@ -1019,6 +1028,65 @@ async function revokeAnonConsent(staffId){
   renderDiagRows();
   await staffSync();
 }
+// board#647（設計 12/10 11:36・同意書187行「撤回後はデータを削除」）：在職中の人が受検の同意を取り消した時、
+// その人の受検の結果（ミツメルスキャン・採用スキャンの回・TA・PM ほかの診断の記録）を消し、職員の行は残す。
+// 取り消した日（consentWithdrawnAt）を職員の行に持たせてクラウドへも送り、その日より前の結果は、どの端末で合わせても戻らない。
+// 凪・軸D・TA/PM の名簿も、この日を見て外す。取り消した後に受け直した分は残す。面接の評価（interview）は受検の結果ではないので残す。
+// 順番：名前を外した結果を先に消す（⑨と同じ）→ クラウドの名前の表・結果の表へ書く → 書けた時だけ端末を消す（設計の足し2）
+function wdTime(v){ const t=Date.parse(v||''); return isNaN(t)?null:t; }
+function isWithdrawnResult(r,wdMap){
+  if(!r||!SCAN_KINDS.includes(r.kind)||!wdMap.has(r.staffId)) return false;
+  const t=wdTime(r.takenAt); return t===null||t<=wdTime(wdMap.get(r.staffId));
+}
+function stripWithdrawnDiag(roster){
+  let n=0;
+  roster.forEach(s=>{
+    if(!s||!s.consentWithdrawnAt) return;
+    const w=wdTime(s.consentWithdrawnAt);
+    DIAG_TYPES.forEach(d=>{ const v=s[d.key]; if(!v) return; const t=wdTime(v.savedAt); if(t===null||t<=w){ s[d.key]=null; n++; } });
+  });
+  return n;
+}
+async function withdrawScanConsent(staffId){
+  const s=getRoster().find(x=>x.id===staffId);
+  if(!s) return;
+  if(s.status==='退職済み'){ alert('退職済みの人は「退職で消す」を使ってください。'); return; }
+  const demo=isDemoStaffId(staffId);
+  if(!demo&&!scanToken()){ alert('クラウドの分も消すので、鍵が要ります。「鍵を入れる」から鍵を入れてから、もう一度押してください。'); return; }
+  const n=staffScanResults(staffId).length;
+  const dn=DIAG_TYPES.filter(d=>s[d.key]).length;
+  if(!confirm(`${s.name||''} さんの受検の同意を取り消します。今までの受検の結果 ${n}件と、診断の記録 ${dn}件（TA・PM ほか）を、この端末とクラウドから消します。職員の行は残します。元に戻せません。よろしいですか？`)) return;
+  if(!confirm(`本当に消しますか？ 名前を外して残した結果も消します。凪・軸D・チームアセスメント・PM診断の名簿からも、次に開いた時に外れます。`)) return;
+  const at=new Date().toISOString();
+  if(!demo){
+    // 名前を外した結果を先に消す（⑨と同じ・消せなければやめる）
+    if(s.anonId){
+      try{
+        const cur=await staffCloudGet(ANON_KEY);
+        if(cur.data.some(r=>r&&r.anonId===s.anonId)) await staffCloudPut(ANON_KEY,{data:cur.data.filter(r=>!(r&&r.anonId===s.anonId))});
+      }catch(e){ alert('名前を外した結果を消せませんでした。取り消しをやめました。鍵と通信を確かめて、もう一度押してください。'); return; }
+    }
+    // クラウドへ書く：名前の表に取り消した日を先に書く（結果の表が書けなくても、次に合わせた時にその日で外れる）
+    try{
+      const [cn,cr]=await Promise.all([staffCloudGet('staff_names'),staffCloudGet('staff_results')]);
+      const me=staffToName({...s,consentWithdrawnAt:at,updatedAt:at});
+      const names=cn.data.some(x=>x&&x.id===staffId)?cn.data.map(x=>(x&&x.id===staffId)?me:x):[...cn.data,me];
+      await staffCloudPut('staff_names',{data:names,deleted:cn.deleted});
+      const wdMap=new Map([[staffId,at]]);
+      const rest=cr.data.filter(r=>!isWithdrawnResult(r,wdMap));
+      if(rest.length!==cr.data.length) await staffCloudPut('staff_results',{data:rest,deleted:cr.deleted});
+    }catch(e){ alert('クラウドへ書けなかったので消していません。鍵と通信を確かめて、もう一度押してください。'); return; }
+  }
+  // クラウドへ書けたので、端末も消す
+  const roster=getRoster(); const st=roster.find(x=>x.id===staffId);
+  if(st){ st.consentWithdrawnAt=at; st.updatedAt=at; delete st.anonId; stripWithdrawnDiag(roster); saveRoster(roster); }
+  const wdMap=new Map([[staffId,at]]);
+  saveResults(getResults().filter(r=>!isWithdrawnResult(r,wdMap)));
+  if(editingStaffId===staffId){ DIAG_TYPES.forEach(d=>{ editingDiag[d.key]=null; }); renderDiagRows(); }
+  renderRoster();
+  alert(`${s.name||''} さんの受検の結果を消しました。`);
+  if(!demo) await staffSync();
+}
 // 受検の結果から、点数と型だけを写す（質問への答えの中身・メモは写さない）
 function scanScores(r){
   const eg=r.egogram||{};
@@ -1076,12 +1144,15 @@ function findOrCreateOfficeByName(corpId,name){
 function staffToName(s){
   const c=getCorps().find(x=>x.id===s.corpId), o=getAllOffices().find(x=>x.id===s.officeId);
   return { id:s.id, sei:s.sei||'', mei:s.mei||'', seiKana:s.seiKana||'', meiKana:s.meiKana||'',
-           corpName:c?.name||'', officeName:o?.name||'', hireDate:s.hireDate||'', updatedAt:s.updatedAt||'' };
+           corpName:c?.name||'', officeName:o?.name||'', hireDate:s.hireDate||'', updatedAt:s.updatedAt||'',
+           consentWithdrawnAt:s.consentWithdrawnAt||'' };   // board#647：受検の同意を取り消した日（どの端末でも分かるように送る）
 }
 function applyNameToStaff(s,n){
   s.sei=n.sei; s.mei=n.mei; s.seiKana=n.seiKana; s.meiKana=n.meiKana; s.name=(n.sei+' '+n.mei).trim();
   s.corpId=findOrCreateCorpByName(n.corpName); s.officeId=findOrCreateOfficeByName(s.corpId,n.officeName);
   s.hireDate=n.hireDate; s.updatedAt=n.updatedAt;
+  // board#647：受検の同意を取り消した日は、端末とクラウドの遅い方を採る（古い版の画面が書いた行で消えないように）
+  const wd=[s.consentWithdrawnAt,n.consentWithdrawnAt].filter(Boolean).sort().pop(); if(wd) s.consentWithdrawnAt=wd;
   return s;
 }
 function setSyncStatus(html){ const el=document.getElementById('staff-sync-status'); if(el) el.innerHTML=html; }
@@ -1111,12 +1182,15 @@ async function staffSyncOnce(){
       if(!local) roster.push(applyNameToStaff({id:n.id,status:'在職中',employmentType:'正職員',workStyle:'日勤常勤'},n));
       else if(newer(n,local)) applyNameToStaff(local,n);
     });
+    stripWithdrawnDiag(roster);   // board#647：受検の同意を取り消した日より前の診断の記録（TA・PM ほか）を外す
     saveRoster(roster);
     // 結果の表：番号ごとに新しい方を採る。消した人の分は外す
     const byId=new Map();
     getResults().forEach(r=>{ if(r&&r.id) byId.set(r.id,r); });
     cr.data.forEach(r=>{ if(r&&r.id&&(!byId.has(r.id)||newer(r,byId.get(r.id)))) byId.set(r.id,r); });
-    const results=[...byId.values()].filter(r=>!delMap.has(r.staffId));
+    // board#647：受検の同意を取り消した人の、取り消した日より前の受検の結果も外す（クラウドから戻らない・クラウドからも消える）
+    const wdMap=new Map(roster.filter(s=>s&&s.consentWithdrawnAt).map(s=>[s.id,s.consentWithdrawnAt]));
+    const results=[...byId.values()].filter(r=>!delMap.has(r.staffId)&&!isWithdrawnResult(r,wdMap));
     saveResults(results);
     // 送る物（デモの職員と、退職済みの職員は送らない。クラウドにある退職済みの人の分は外して書く・board#618 ③）
     const retired=new Set(roster.filter(s=>s.status==='退職済み').map(s=>s.id));
