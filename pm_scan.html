@@ -682,7 +682,7 @@ function renderTapmNotice() {
   }
   const u = c.unknown;
   const localNote = (tapmLocalOnlyNote ? '<div>' + esc(TAPM_LOCAL_ONLY_MSG) + '</div>' : '')
-    + (tapmPutFailCount ? '<div>クラウドへ書けなかったので、辞めた人 ' + tapmPutFailCount + ' 人をまだ外していません。鍵を確かめて開き直してください（開き直すと、もう一度試します）。</div>' : '');
+    + (tapmPutFailCount ? '<div>クラウドへ書けなかったので、辞めた人 ' + tapmPutFailCount + ' 人をまだ外していません。鍵を確かめて開き直してください。</div>' : '');
   if (!u.length) { box.style.display = localNote ? 'block' : 'none'; box.innerHTML = localNote; return; }
   const names = u.slice(0, 5).map(r => (r.name || '（名前なし）').trim()).join('・') + (u.length > 5 ? ' ほか ' + (u.length - 5) + ' 人' : '');
   box.style.display = 'block';
