@@ -2315,6 +2315,16 @@ function stripCandidateScores(){
 // 受検の結果（エゴグラム・エニアグラム・LSRP）がある人は、点数を外さず、人数を1行で知らせる。
 // 「診断データを同期」は、rosterId の無い職員を、職員台帳の人と名前＋事業所が同じなら同じ人とみなして rosterId を付ける（autoSyncAll の STEP1）
 function hasScanScore(s){ const e=s&&s.ego||{}; return !!(s && ((s.lsrp&&s.lsrp.total) || (Array.isArray(s.enn)&&s.enn.length) || ['CP','NP','A','FC','AC'].some(k=>Number(e[k])))); }
+// board#642（設計 12/10 10:46）：退職者アーカイブ（nagi_retired）に居る人は、rosterId の有無にかかわらず、受検の結果（エゴグラム・エニアグラム・LSRP）を外す
+// （同意書160行「退職したら全回分を削除」）。名前・日付・退職の理由・TA・PM は触らない。開いた時に走らせる
+function stripRetiredScores(){
+  let list=[]; try{ list=JSON.parse(localStorage.getItem('nagi_retired')||'[]'); }catch{ return 0; }
+  if(!Array.isArray(list)) return 0;
+  let n=0;
+  const out=list.map(r=>{ if(!hasScanScore(r)) return r; n++; return { ...r, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, scanRemovedAt:new Date().toISOString() }; });
+  if(n) localStorage.setItem('nagi_retired', JSON.stringify(out));
+  return n;
+}
 function showUnlinkedScoreNotice(){
   const cnt=getAllStaff().filter(s=>s && !s.rosterId && hasScanScore(s)).length;
   let box=document.getElementById('nagi-unlinked-score-notice');
@@ -4144,6 +4154,7 @@ function renderMitsumeruStatus(d, dateStr){
 
 function init(){
   stripCandidateScores();   // board#642：#618 の前の採用スキャンの点数を、候補者リスト・不採用者アーカイブから外す。不採用から3年過ぎた人は消す
+  stripRetiredScores();     // board#642（設計 12/10 10:46）：退職者アーカイブの受検の結果を外す
   stripGoneRosterStaff();   // board#618（設計 12/10 09:58 の3）
   showUnlinkedScoreNotice();   // board#642（設計 12/10 10:43 の2）：開いた時にも、職員台帳に居なくなった人の結果を外す
   refreshCorpSelector();
