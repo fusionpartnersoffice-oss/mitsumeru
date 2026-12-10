@@ -222,14 +222,13 @@ document.getElementById('new-person-name').addEventListener('keydown', function 
   renderCareerAnchor();
 });
 
-// 既存3ロースター（ta_roster/pm_roster/mitsumeru_scan_roster）から、
+// TAの一覧（ta_roster）・PMの一覧（pm_roster）と、職員台帳の結果（エゴグラム／エニアグラム）から、
 // 正規化した緩い一致でO材料の自動候補を探す。一致しなければ何も返さない。
 function findOMaterial(personName) {
   const target = normalizeName(personName);
   const sources = [
     { key: 'ta_roster', label: 'チームアセスメント／KSA' },
     { key: 'pm_roster', label: 'PMチェック' },
-    { key: 'mitsumeru_scan_roster', label: 'エゴグラム／エニアグラム' },
   ];
   const found = [];
   sources.forEach(src => {
@@ -237,6 +236,14 @@ function findOMaterial(personName) {
     const hit = list.find(r => normalizeName(r.name) === target);
     if (hit) found.push({ label: src.label, record: hit });
   });
+  // board#618（設計 12/10 09:52 の3）：エゴグラム・エニアグラムは、受検の画面の端末の一覧（mitsumeru_scan_roster）ではなく、
+  // 同じ端末の職員台帳の結果（いちばん新しい回の点数と型）から名前で探す。職員台帳に居ない人は出さない
+  const staff = loadJson('kanade_roster_staff', []).find(st => st && normalizeName(st.name || ((st.sei || '') + ' ' + (st.mei || ''))) === target);
+  if (staff) {
+    const r = loadJson('kanade_roster_results', []).filter(x => x && x.staffId === staff.id && (x.kind === 'mitsumeruScan' || x.kind === 'tekiseiScan'))
+      .sort((a, b) => (b.round || 0) - (a.round || 0))[0];
+    if (r) found.push({ label: 'エゴグラム／エニアグラム（職員台帳）', record: { kind: r.kind, round: r.round, takenAt: r.takenAt, scores: r.scores || {} } });
+  }
   return found;
 }
 
@@ -245,7 +252,7 @@ function renderOMaterial() {
   if (!currentPerson) { box.textContent = ''; return; }
   const materials = findOMaterial(currentPerson);
   if (materials.length === 0) {
-    box.innerHTML = `<span class="tag-nodata">${currentPerson}さんのO材料（適性検査結果）は見つかりませんでした。無理に紐付けていません。</span>`;
+    box.innerHTML = `<span class="tag-nodata">${currentPerson}さんのO材料なし（職員台帳・TA・PMに見つかりませんでした）。無理に紐付けていません。</span>`;
     return;
   }
   box.innerHTML = 'O材料：' + materials.map(m => m.label).join('・') + ' が見つかりました（自動紐付け・正規化した緩い一致）。';
@@ -253,7 +260,7 @@ function renderOMaterial() {
 
 function buildOSummaryText(personName) {
   const materials = findOMaterial(personName);
-  if (materials.length === 0) return 'O材料（適性検査結果）：見つかりませんでした。';
+  if (materials.length === 0) return 'O材料なし（職員台帳・TA・PMに見つかりませんでした）。';
   return 'O材料（適性検査結果・既存ロースターから自動紐付け）：\n' +
     materials.map(m => `- ${m.label}：${JSON.stringify(m.record)}`).join('\n');
 }

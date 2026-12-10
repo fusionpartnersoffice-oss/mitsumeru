@@ -801,34 +801,40 @@ function mergeRosterArrays(local, cloud) {
 }
 
 // 受検者リスト画面を開くたびにクラウドの最新分を取り込む（別端末からの追加分を反映）
+// board#618（設計 12/10 09:52 の1）：クラウドの一覧は端末へ保存しない。開いている間、画面に出すだけ（_cloudView）。
+// 端末に残るのは、この端末で受けてまだ届いていない人だけ
+let _cloudView = null;
 async function syncRosterFromCloud() {
   const cloud = await cloudLoadRoster();
   if (!cloud) return;
-  const local = loadRoster();
-  const merged = mergeRosterArrays(local, cloud);
-  if (merged.length !== local.length) {
-    localStorage.setItem(ROSTER_KEY, JSON.stringify(merged));
-  }
+  _cloudView = cloud;
 }
-
-function loadRoster() {
+function loadLocalRoster() {
   try { return JSON.parse(localStorage.getItem(ROSTER_KEY) || '[]'); }
   catch { return []; }
 }
 
+// 画面に出す一覧：端末の分＋（管理者が開いている間だけ）クラウドの分
+function loadRoster() {
+  return _cloudView ? mergeRosterArrays(loadLocalRoster(), _cloudView) : loadLocalRoster();
+}
+
 function saveRosterList(r) { localStorage.setItem(ROSTER_KEY, JSON.stringify(r)); }
+// board#618（設計 12/10 09:52 の2）：届いていない人の印。この端末で受けた人にだけ付く（クラウドへ送る中身には入れない）
+function withoutMark(r) { const { pendingSend, ...rest } = r; return rest; }
 function autoSaveToRoster() {
   if (!lastResult) return;
-  const roster = loadRoster();
+  const roster = loadLocalRoster();
   if (roster.some(r => r.savedAt === lastResult.savedAt)) return;
-  roster.unshift(lastResult);
+  roster.unshift({ ...lastResult, pendingSend: true });
   localStorage.setItem(ROSTER_KEY, JSON.stringify(roster));
   const msg = document.getElementById('send-ok');
   if (msg) { msg.textContent = '結果を担当者へ送っています…'; msg.style.color = 'var(--sub)'; }
   const sentAt = lastResult.savedAt;
-  cloudSaveRoster(roster).then(ok => {
+  // その人だけの一覧で送る（Worker の鍵なしは「クラウドに無い人のうち、いちばん新しい1人」だけ足すため）
+  cloudSaveRoster([withoutMark(lastResult)]).then(ok => {
     // board#618 同意書の照らし（設計 12/10 09:46 の3）：届いたら（応答の ok）、この端末からその人の結果を消す。届かなかった時は残す（次に送り直す）
-    if (ok) saveRosterList(loadRoster().filter(r => r.savedAt !== sentAt));
+    if (ok) saveRosterList(loadLocalRoster().filter(r => r.savedAt !== sentAt));
     if (!msg) return;
     msg.textContent = ok ? '結果は担当者に届きました' : '届きませんでした。担当者に伝えてください';
     msg.style.color = ok ? 'var(--accent2)' : 'var(--danger)';
@@ -853,6 +859,24 @@ function seedScanDemoDataIfEmpty() {
   localStorage.setItem(ROSTER_KEY, JSON.stringify(roster));
 }
 seedScanDemoDataIfEmpty();
+
+// board#618（設計 12/10 09:52 の2）：届いていない人を、開いた時と online に戻った時に、古い順に1人ずつ、その人だけの一覧で送る。
+// 届いたら（応答の ok）端末から消す。届かなければそこで止めて、次の機会に送る
+let _resending = false;
+async function resendUnsent() {
+  if (_resending) return;
+  _resending = true;
+  try {
+    const list = loadLocalRoster().filter(r => r && r.pendingSend && r.savedAt && !(lastResult && r.savedAt === lastResult.savedAt))
+      .sort((a, b) => String(a.savedAt).localeCompare(String(b.savedAt)));
+    for (const r of list) {
+      if (!(await cloudSaveRoster([withoutMark(r)]))) break;
+      saveRosterList(loadLocalRoster().filter(x => x.savedAt !== r.savedAt));
+    }
+  } finally { _resending = false; }
+}
+window.addEventListener('online', resendUnsent);
+resendUnsent();
 applyModeVisibility();
 
 function saveToRoster() {
@@ -932,9 +956,11 @@ function renderRoster() {
 function deleteEntry(idx) {
   if (!confirm('この受検者のデータを削除しますか？')) return;
   const roster = loadRoster();
-  roster.splice(idx, 1);
-  localStorage.setItem(ROSTER_KEY, JSON.stringify(roster));
-  cloudSaveRoster(roster, true);
+  const gone = roster.splice(idx, 1)[0];
+  // 端末の分と、開いている間のクラウドの一覧の両方から外す（クラウドの一覧は端末へ保存しない・board#618 設計 12/10 09:52）
+  if (gone) saveRosterList(loadLocalRoster().filter(r => r.savedAt !== gone.savedAt));
+  if (gone && _cloudView) _cloudView = _cloudView.filter(r => r.savedAt !== gone.savedAt);
+  cloudSaveRoster(roster.map(withoutMark), true);
   renderRoster();
 }
 
@@ -957,6 +983,7 @@ function sendRosterToKanadeRoster() {
 function clearRoster() {
   if (!confirm('全件のデータを削除しますか？この操作は元に戻せません。')) return;
   localStorage.removeItem(ROSTER_KEY);
+  _cloudView = null;
   renderRoster();
 }
 
@@ -1129,9 +1156,11 @@ function closeRosterDetail() {
 function deleteFromDetail(idx) {
   if (!confirm('この受検者のデータを削除しますか？')) return;
   const roster = loadRoster();
-  roster.splice(idx, 1);
-  localStorage.setItem(ROSTER_KEY, JSON.stringify(roster));
-  cloudSaveRoster(roster, true);
+  const gone = roster.splice(idx, 1)[0];
+  // 端末の分と、開いている間のクラウドの一覧の両方から外す（クラウドの一覧は端末へ保存しない・board#618 設計 12/10 09:52）
+  if (gone) saveRosterList(loadLocalRoster().filter(r => r.savedAt !== gone.savedAt));
+  if (gone && _cloudView) _cloudView = _cloudView.filter(r => r.savedAt !== gone.savedAt);
+  cloudSaveRoster(roster.map(withoutMark), true);
   closeRosterDetail();
   renderRoster();
 }
