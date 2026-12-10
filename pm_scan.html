@@ -544,9 +544,12 @@ function drawPMCross(containerId, pVal, mVal, pmKey){
 const SYNC_URL = 'https://mitsumeru-sync.fusion-partners-office.workers.dev';
 const CLOUD_ROSTER_KEY = 'scan_pm_roster';
 
-async function cloudSaveRoster(roster) {
+// board#617（2026-12-08）：管理者の削除・編集（withToken=true）は、cloudLoadRoster と同じ鍵を付けて送る（窓口で丸ごと置き換え）。
+// 鍵が無い端末・受検者の保存は今まで通り鍵なし（窓口は「クラウドに無い新しい1人だけ足す」）
+async function cloudSaveRoster(roster, withToken) {
   try {
-    await fetch(`${SYNC_URL}?key=${encodeURIComponent(CLOUD_ROSTER_KEY)}`, {
+    const t = withToken ? (localStorage.getItem('mitsumeru_scan_access_token') || '').trim() : '';
+    await fetch(`${SYNC_URL}?key=${encodeURIComponent(CLOUD_ROSTER_KEY)}` + (t ? `&token=${encodeURIComponent(t)}` : ''), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data: roster, _ts: Date.now() }),
@@ -739,7 +742,7 @@ function deleteEntry(idx){
   const roster=loadRoster();
   roster.splice(idx,1);
   saveRoster(roster);
-  cloudSaveRoster(roster);
+  cloudSaveRoster(roster, true);
   renderRoster();
 }
 
@@ -826,7 +829,7 @@ function saveEdit(){
   roster[idx].role=document.getElementById('edit-role').value;
   roster[idx].date=document.getElementById('edit-date').value;
   saveRoster(roster);
-  cloudSaveRoster(roster);
+  cloudSaveRoster(roster, true);
   document.getElementById('modal-pm-edit').style.display='none';
   renderRoster();
 }
