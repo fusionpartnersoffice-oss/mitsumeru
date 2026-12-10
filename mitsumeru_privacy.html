@@ -278,7 +278,7 @@ article li{
       <tr><td>事業者名</td><td>Fusion Partners</td></tr>
       <tr><td>代表者</td><td>Fusion Partners 代表</td></tr>
       <tr><td>連絡先メール</td><td>fusion.partners.office@gmail.com</td></tr>
-      <tr><td>対象サービス</td><td>ミツメル / 響（なぜなぜ分析）/ 奏システム / ミツメルスキャン・適性チェック / TA（チームアセスメント）・PM（PM理論リーダーシップ診断）/ 1on1（面談）</td></tr>
+      <tr><td>対象サービス</td><td>ミツメル / 響（なぜなぜ分析）/ 奏システム / ミツメルスキャン・適性チェック / TA（チームアセスメント）・PM（PM理論リーダーシップ診断）/ 1on1（面談）/ 凪（経営・営業・チームの集計）/ ミツメルのコンパス</td></tr>
     </table>
 
     <h2><span class="art-num">第2条</span>収集する個人情報</h2>
@@ -339,10 +339,12 @@ article li{
       <tr><td>響</td><td>AI分析ボタン押下時（毎回）</td><td>入力した現場課題テキスト全文</td></tr>
       <tr><td>奏</td><td>「🎯 面接仮説を生成する」「🔍 事実を確認する」押下時</td><td>氏名・ポジション・エゴグラム・エニアグラム・仮説メモ（同意があればLSRPの点）、その階層のメモ</td></tr>
       <tr><td>1on1</td><td>AIのまとめを使う時</td><td>本人が話した言葉（その中に書いた名前を含む）・検査の結果（TA・PM・エゴグラム・エニアグラム）</td></tr>
+      <tr><td>凪ハブ</td><td>「AI経営アドバイス」「AI分析」を押した時</td><td>法人名・事業所名、事業所ごとのお金の数字と営業の件数、チームの人数とTAの平均、RC・LSRPの要フォロー・要観察の人数、LSRPの安全率、採用候補者の人数（職員・候補者・代表の名前は送りません）</td></tr>
+      <tr><td>コンパス・凪 MQ・凪 営業・凪 チーム</td><td>ページを開いた時・事業所やチームを選び直した時（押さずに自動で送ります）</td><td>コンパス：チームの人数、今週と先週の晴れ・曇り・雨の人数と記録率／凪 MQ：その事業所のお金の数字（売上・延べ人数・費用・利益・定員と実績など。事業所名は送りません）／凪 営業：アプローチから成約・リピートまでの件数と最終更新日／凪 チーム：RC判定とLSRPの段ごとの人数（名前・所属は送りません）</td></tr>
     </table>
     <div class="warn-box">
       ミツメル・奏・1on1 の送信は、Fusion Partnersの中継（Cloudflare上のプログラム）を通ってAnthropicのサーバーへ行われます。中継は送られた中身を保存しない作りです。<br>
-      響の送信は、ユーザーのデバイスからAnthropicに<strong>直接</strong>行われます（当社サーバーを経由しません）。<br>
+      響・凪・コンパスの送信は、お使いの端末からAnthropicへ<strong>直接</strong>行われます（当社サーバーを経由しません）。端末にAIの鍵を入れた時だけ送ります。<br>
       Anthropic プライバシーポリシー：<a href="https://www.anthropic.com/privacy" target="_blank" rel="noopener">https://www.anthropic.com/privacy</a>
     </div>
 
