@@ -861,7 +861,7 @@ function confirmSaveStaff(){
     const rest=getIntake(); const k=rest.findIndex(x=>JSON.stringify(x)===JSON.stringify(pendingIntake));
     if(k>=0){ rest.splice(k,1); saveIntake(rest); }
     // board#618 同意書の照らし（設計 12/10）：登録できたので、奏の候補者の番号を端末の印へ書く（奏が読んで点数を外し、印から消す）。クラウドへは送らない
-    if(pendingIntake.kanadeId!=null){ const marks=load('kanade_handed_over'); marks.push({kanadeId:pendingIntake.kanadeId, at:new Date().toISOString()}); save('kanade_handed_over',marks); }
+    if(pendingIntake.handoverId){ const marks=load('kanade_handed_over'); marks.push({handoverId:pendingIntake.handoverId, at:new Date().toISOString()}); save('kanade_handed_over',marks); }
     pendingIntake=null;
     renderIntakeBanner();
   }

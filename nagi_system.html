@@ -2653,6 +2653,35 @@ function previewUnifiedImport(){
 //  自動同期（localStorage直読み・コピペ不要）
 // ════════════════════════════════════════════════════
 
+// board#618 同意書の照らし（設計 12/10 09:46 の2・09:58 の3）：職員台帳から取り込んだ人（rosterId のある人）で、職員台帳に居なくなった人は、
+// 受検の結果（ミツメルスキャン・採用スキャンから入ったエゴグラム・エニアグラム・LSRP）を外し、職員台帳の番号も外す。
+// 退職者アーカイブ（nagi_retired）に移した人も同じ。名前・日付・TA・PM（同意書の①②③の外）は触らない。職員台帳とつながっていない人も触らない。
+// その端末に職員台帳の保存が無い・空の時は外さない（職員台帳を使っていない端末で、全員の結果が外れてしまうため）。開いた時と同期の時に走らせる
+const NAGI_NOROSTER_MSG = 'この端末に職員台帳が無いので、辞めた人の結果を外す確かめをしていません';
+function goneRosterCheck(){
+  let roster=[]; try{ roster=JSON.parse(localStorage.getItem('kanade_roster_staff')||'[]'); }catch{ roster=[]; }
+  const linked = getAllStaff().filter(s=>s&&s.rosterId).length + getRetired().filter(s=>s&&s.rosterId).length;
+  if(!Array.isArray(roster)||!roster.length) return { count:0, noRoster: linked>0, isGone:()=>false };
+  const ids = new Set(roster.map(s=>s&&s.id).filter(Boolean));
+  const isGone = s => !!(s && s.rosterId && !ids.has(s.rosterId));
+  return { count: getAllStaff().filter(isGone).length + getRetired().filter(isGone).length, noRoster:false, isGone };
+}
+function stripGoneRosterStaff(){
+  const g = goneRosterCheck();
+  if(g.count){
+    const stripScan = s => { const { rosterId, ...rest } = s; return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, rosterGoneAt:new Date().toISOString() }; };
+    save('nagi_staff', getAllStaff().map(s=>g.isGone(s)?stripScan(s):s));
+    saveRetiredList(getRetired().map(s=>g.isGone(s)?stripScan(s):s));
+  }
+  // 外さなかった時（この端末に職員台帳が無い）は、画面の上に1行出す
+  let box=document.getElementById('nagi-noroster-notice');
+  if(g.noRoster){
+    if(!box){ box=document.createElement('div'); box.id='nagi-noroster-notice'; box.style.cssText='padding:8px 12px;margin:8px;border:1px solid var(--warn,#e65100);border-radius:6px;font-size:0.8rem;'; document.body.insertBefore(box, document.body.firstChild); }
+    box.textContent='⚠️ '+NAGI_NOROSTER_MSG+'。';
+  } else if(box) box.remove();
+  return g.count;
+}
+
 function autoSyncAll(){
   // 各ツールのlocalStorageキーを直接読み込む
   function loadKey(key){ try{ return JSON.parse(localStorage.getItem(key)||'[]'); }catch{ return []; } }
@@ -2661,12 +2690,8 @@ function autoSyncAll(){
   const rosterResults = loadKey('kanade_roster_results');
   const taRoster    = loadKey('ta_roster');
   const pmRoster    = loadKey('pm_roster');
-  // board#618 同意書の照らし（設計 12/10 09:46 の2）：職員台帳から取り込んだ人（rosterId のある人）で、職員台帳に居なくなった人は、
-  // 受検の結果（ミツメルスキャン・採用スキャンから入ったエゴグラム・エニアグラム・LSRP）を外し、職員台帳の番号も外す。
-  // 退職者アーカイブ（nagi_retired）に移した人も同じ。名前・日付・TA・PM（同意書の①②③の外）は触らない。職員台帳とつながっていない人も触らない
-  const rosterIds = new Set(loadKey('kanade_roster_staff').map(s=>s&&s.id).filter(Boolean));
-  const isGone = s => s && s.rosterId && !rosterIds.has(s.rosterId);
-  const goneStaff = getAllStaff().filter(isGone).length + getRetired().filter(isGone).length;
+  const gone = goneRosterCheck();
+  const goneStaff = gone.count;
 
   const total = rosterStaff.length + taRoster.length + pmRoster.length + goneStaff;
   if(!total){
@@ -2680,17 +2705,14 @@ function autoSyncAll(){
     (taRoster.length    ? `🧭 TAスキャン: ${taRoster.length}件\n` : '') +
     (pmRoster.length    ? `🎯 PMスキャン: ${pmRoster.length}件\n` : '') +
     (goneStaff          ? `🧹 職員台帳に居なくなった人の受検の結果を外す: ${goneStaff}人\n` : '') +
+    (gone.noRoster      ? `⚠️ ${NAGI_NOROSTER_MSG}\n` : '') +
     `\nよろしいですか？`
   )) return;
 
   let rosterCreated=0, rosterUpdated=0, rosterSkipped=0, taUpdated=0, taSkipped=0, pmUpdated=0, pmSkipped=0, noCorp=0;
 
   // ── STEP0: 職員台帳に居なくなった人の受検の結果を外す ──
-  const stripScan = s => { const { rosterId, ...rest } = s; return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, rosterGoneAt:new Date().toISOString() }; };
-  if(goneStaff){
-    save('nagi_staff', getAllStaff().map(s=>isGone(s)?stripScan(s):s));
-    saveRetiredList(getRetired().map(s=>isGone(s)?stripScan(s):s));
-  }
+  if(goneStaff) stripGoneRosterStaff();
 
   // ── STEP1: 職員台帳 → スタッフ登録・更新（結果は職員台帳のいちばん新しい回）──
   // 職員台帳と凪は同じ法人・事業所の表（nagi_corps・nagi_offices）を使うので、法人・事業所の番号をそのまま使う
@@ -2788,6 +2810,7 @@ function autoSyncAll(){
     (taRoster.length    ? `🧭 TAスキャン: ${taUpdated}件 更新\n` : '') +
     (pmRoster.length    ? `🎯 PMスキャン: ${pmUpdated}件 更新\n` : '') +
     (goneStaff          ? `🧹 職員台帳に居なくなった人の受検の結果を外した: ${goneStaff}人\n` : '') +
+    (gone.noRoster      ? `⚠️ ${NAGI_NOROSTER_MSG}\n` : '') +
     (noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:'')
   );
 }
@@ -4074,6 +4097,7 @@ function renderMitsumeruStatus(d, dateStr){
 }
 
 function init(){
+  stripGoneRosterStaff();   // board#618（設計 12/10 09:58 の3）：開いた時にも、職員台帳に居なくなった人の結果を外す
   refreshCorpSelector();
   refreshOfficeSelectors();
   renderCorpsList();

@@ -1046,6 +1046,7 @@ function renderProfile() {
         ${optList(JUDGMENT_OPTIONS, c.judgment||JUDGMENT_OPTIONS[0])}
       </select>
     </div>
+    ${(c.judgment === '採用' && !c.handedOverAt && !isDemoCandidate(c)) ? `<div class="field" style="font-size:12px;">職員台帳へまだ引き継いでいません。 <button class="btn btn-secondary" style="padding:2px 8px;font-size:11px;" onclick="sendToRoster(${JSON.stringify(c.id)})">職員台帳へ引き継ぐ</button></div>` : ''}
     ${c.handedOverAt ? `<div class="field" style="font-size:12px;">職員台帳へ引き継ぎ済み（${esc(KanadeSenko.localDay(c.handedOverAt))}）。採用スキャンの結果と面接の評価は、職員台帳にあります。</div>` : ''}
     ${c.scanResult ? `<div class="field" style="font-size:12px;">採用スキャンの「名前を外した結果」：${c.scanResult.consentAnon ? `同意あり（${esc(KanadeSenko.localDay(c.scanResult.consentAnonAt||''))}）` + (c.judgment === '採用' ? `<br>採用した人の同意は、職員台帳で取り消せます。` : ` <button class="btn btn-secondary" style="padding:2px 8px;font-size:11px;" onclick="revokeAnonConsent()">同意を取り消す</button>`) : (c.scanResult.consentRevokedAt ? '同意を取り消し済み' : '同意なし')}</div>` : ''}
     <div class="field"><label><input type="checkbox" ${c.isBlacklisted?'checked':''} onchange="updateBasicField('isBlacklisted', this.checked)"> ブラックリスト対象</label></div>
@@ -1179,13 +1180,15 @@ function sendToRoster(id) {
   const aptitudeSummary = hasAptitude
     ? `エゴグラム:CP${c.egoCP||'-'}/NP${c.egoNP||'-'}/A${c.egoA||'-'}/FC${c.egoFC||'-'}/AC${c.egoAC||'-'} / エニアグラム:${c.ennea||'-'} / LSRP:${(c.lsrp1||c.lsrp2)?(c.lsrp1||'-')+'/'+(c.lsrp2||'-'):'-'}`
     : null;
+  if (!c.handoverId) { c.handoverId = KanadeSenko.randomId('h'); save(); }
+  const handoverId = c.handoverId;
   const intake = {
     sei: nameParts[0]||'',
     mei: nameParts.slice(1).join(' ')||'',
     hireDate: c.desiredStartDate || null,
     aptitudeSummary,
     results: interviewAndScanResults(c),   // board#618 案の6 4：職員の記録の1回目
-    kanadeId: c.id,   // board#618 同意書の照らし（設計 12/10）：職員台帳で登録できた時に、奏の候補者から点数を外すため。端末の中だけで使い、職員台帳のクラウドへは送らない
+    handoverId,   // board#618 同意書の照らし（設計 12/10 09:58 の1）：職員台帳で登録できた時に、奏の候補者から点数を外すための、引き継ぎ専用の乱数の番号（候補者の番号は消した後に使い回されるため使わない）。端末の中だけで使い、職員台帳のクラウドへは送らない
   };
   let list = [];
   try { list = JSON.parse(localStorage.getItem('kanade_roster_intake')||'[]'); } catch { list = []; }
@@ -1206,18 +1209,19 @@ function applyHandedOver() {
   const done = new Set();
   let changed = false;
   marks.forEach(m => {
-    const i = candidates.findIndex(c => String(c.id) === String(m.kanadeId));
+    // 引き継ぎ専用の番号で照らす。合う候補者が居なければ何もしないで印から消す（設計 12/10 09:58 の1）
+    const i = m.handoverId ? candidates.findIndex(c => c.handoverId && c.handoverId === m.handoverId) : -1;
     if (i >= 0) {
       const c = candidates[i];
       candidates[i] = { id: c.id, name: c.name || '', judgment: '採用', handedOverAt: m.at || new Date().toISOString(), updatedAt: new Date().toISOString() };
       changed = true;
     }
-    done.add(String(m.kanadeId));
+    done.add(String(m.handoverId));
   });
   if (changed) save();
   let now = [];
   try { now = JSON.parse(localStorage.getItem(HANDED_OVER_KEY) || '[]'); } catch (e) { now = []; }
-  localStorage.setItem(HANDED_OVER_KEY, JSON.stringify(now.filter(m => !done.has(String(m.kanadeId)))));
+  localStorage.setItem(HANDED_OVER_KEY, JSON.stringify(now.filter(m => !done.has(String(m.handoverId)))));
   return changed;
 }
 window.addEventListener('storage', e => {
