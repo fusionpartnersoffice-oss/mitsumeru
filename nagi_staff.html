@@ -598,11 +598,14 @@ function stripRetiredScores(){
   return n;
 }
 function showUnlinkedScoreNotice(){
-  const cnt=getAllStaff().filter(s=>s && !s.rosterId && hasScanScore(s)).length;
+  const list=getAllStaff().filter(s=>s && !s.rosterId && hasScanScore(s));
+  const cnt=list.length;
+  // 誰のことかを出す。5人まで名前、それより多い時は「ほか ○ 人」（設計 12/10 10:49 の②）
+  const names=list.slice(0,5).map(s=>(s.name||'（名前なし）').trim()).join('・')+(cnt>5?` ほか ${cnt-5} 人`:'');
   let box=document.getElementById('nagi-unlinked-score-notice');
   if(cnt){
     if(!box){ box=document.createElement('div'); box.id='nagi-unlinked-score-notice'; box.style.cssText='padding:8px 12px;margin:8px;border:1px solid var(--warn,#e65100);border-radius:6px;font-size:0.8rem;'; document.body.insertBefore(box, document.body.firstChild); }
-    box.textContent=`職員台帳に居ない職員で、受検の結果がある人が ${cnt} 人います。職員台帳へ登録すると、辞めた時に結果が消えるようになります。`;
+    box.textContent=`職員台帳に居ない職員で、受検の結果がある人が ${cnt} 人います（${names}）。職員台帳へ登録すると、辞めた時に結果が消えるようになります。`;
   } else if(box) box.remove();
   return cnt;
 }
