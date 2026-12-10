@@ -129,5 +129,16 @@
     }
     return { removed: removedIds.length, removedIds };
   }
-  window.KanadeSenko = { token, localDay, today, isExpired, keyOf, randomId, upsert, remove, readYear, removeFromTekiseiInbox, cleanup, anonRowsFromSenko, queueAnon, pendingAnon, flushAnon, get, put, ANON_KEY, ANON_PENDING_KEY, FIRST_YEAR };
+  // 読んでから書く物は、1つずつ順に動かす（同時に2人を不採用にした時など、後の書き込みが先の分を上書きしないように・board#618 QA差し戻しの確かめ中に開発が見つけた）
+  let _chain = Promise.resolve();
+  function serial(fn) {
+    return function (...args) {
+      const run = _chain.then(() => fn(...args));
+      _chain = run.catch(() => {});
+      return run;
+    };
+  }
+  window.KanadeSenko = { token, localDay, today, isExpired, keyOf, randomId,
+    upsert: serial(upsert), remove: serial(remove), readYear, removeFromTekiseiInbox: serial(removeFromTekiseiInbox),
+    cleanup: serial(cleanup), anonRowsFromSenko, queueAnon, pendingAnon, flushAnon: serial(flushAnon), get, put, ANON_KEY, ANON_PENDING_KEY, FIRST_YEAR };
 })();

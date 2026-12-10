@@ -97,6 +97,7 @@ td{padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap;}
 <div class="page active" id="page-roster">
   <div id="intake-area"></div>
   <div id="staff-sync-status" style="font-size:0.75rem;color:var(--sub);margin:0 0 8px;"></div>
+  <div id="retired-notice" style="display:none;font-size:0.8rem;color:var(--danger);margin:0 0 8px;"></div>
   <div id="scan-inbox-area"></div>
   <div class="section">
     <div class="section-title">
@@ -168,7 +169,7 @@ td{padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap;}
     <div class="form-row">
       <div class="form-group"><label>入職日</label><input type="date" id="st-hire-date"></div>
       <div class="form-group"><label>在籍状態</label><select id="st-status">
-        <option value="在職中">在職中</option><option value="休職中">休職中</option><option value="退職済み">退職済み</option>
+        <option value="在職中">在職中</option><option value="休職中">休職中</option>
       </select></div>
     </div>
     <div class="form-group" id="st-leave-date-group" style="display:none;"><label>退職日</label><input type="date" id="st-leave-date"></div>
@@ -518,6 +519,10 @@ function statusTagClass(status){
   return 'tag-retired';
 }
 function renderRoster(){
+  // board#618 ③：退職済みの人が端末にいる時は、一覧の上で「退職で消す」へ案内する（自動では消さない）。デモの職員は数えない
+  const retiredN=getRoster().filter(s=>s.status==='退職済み'&&!isDemoStaffId(s.id)).length;
+  const rn=document.getElementById('retired-notice');
+  if(rn){ rn.style.display=retiredN?'block':'none'; rn.textContent=retiredN?`退職済みの人が ${retiredN}人います。「退職で消す」で消してください（「退職済みも表示」にチェックすると一覧に出ます）。`:''; }
   const list=currentRosterScope();
   const corps=getCorps(), offices=getAllOffices();
   const tbody=document.getElementById('roster-tbody');
@@ -643,6 +648,12 @@ function onStaffStatusChange(){
   document.getElementById('st-leave-date-group').style.display = document.getElementById('st-status').value==='退職済み' ? 'block' : 'none';
 }
 document.addEventListener('change', e=>{ if(e.target && e.target.id==='st-status') onStaffStatusChange(); });
+// board#618 ③：「退職済み」は選べない（退職した人は「退職で消す」で消す）。前から退職済みの人を開いた時だけ、その状態を出す
+function setStatusOptions(status){
+  const sel=document.getElementById('st-status');
+  const old=sel.querySelector('option[value="退職済み"]'); if(old) old.remove();
+  if(status==='退職済み') sel.add(new Option('退職済み（「退職で消す」で消してください）','退職済み'));
+}
 
 function resetStaffForm(){
   ['st-sei','st-mei','st-sei-kana','st-mei-kana','st-work-address','st-hire-date','st-leave-date',
@@ -653,6 +664,7 @@ function resetStaffForm(){
   ].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
   document.getElementById('st-corp').value='';
   document.getElementById('st-office').innerHTML='<option value="">法人を先に選択</option>';
+  setStatusOptions('在職中');
   document.getElementById('st-status').value='在職中';
   document.getElementById('st-employment-type').value='正職員';
   document.getElementById('st-work-style').value='日勤常勤';
@@ -704,6 +716,7 @@ function openEditStaff(id){
   document.getElementById('st-mei-kana').value=s.meiKana||'';
   document.getElementById('st-work-address').value=s.workAddress||'';
   document.getElementById('st-hire-date').value=s.hireDate||'';
+  setStatusOptions(s.status);
   document.getElementById('st-status').value=s.status||'在職中';
   document.getElementById('st-leave-date').value=s.leaveDate||'';
   document.getElementById('st-employment-type').value=s.employmentType||'正職員';
@@ -1083,9 +1096,10 @@ async function staffSyncOnce(){
     cr.data.forEach(r=>{ if(r&&r.id&&(!byId.has(r.id)||newer(r,byId.get(r.id)))) byId.set(r.id,r); });
     const results=[...byId.values()].filter(r=>!delMap.has(r.staffId));
     saveResults(results);
-    // 送る物（デモの職員は送らない）
-    const outNames={data:roster.filter(s=>!isDemoStaffId(s.id)).map(staffToName),deleted};
-    const outResults={data:results.filter(r=>!isDemoStaffId(r.staffId)),deleted};
+    // 送る物（デモの職員と、退職済みの職員は送らない。クラウドにある退職済みの人の分は外して書く・board#618 ③）
+    const retired=new Set(roster.filter(s=>s.status==='退職済み').map(s=>s.id));
+    const outNames={data:roster.filter(s=>!isDemoStaffId(s.id)&&!retired.has(s.id)).map(staffToName),deleted};
+    const outResults={data:results.filter(r=>!isDemoStaffId(r.staffId)&&!retired.has(r.staffId)),deleted};
     const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
     if(!same(outNames,{data:cn.data,deleted:cn.deleted})) await staffCloudPut('staff_names',outNames);
     if(!same(outResults,{data:cr.data,deleted:cr.deleted})) await staffCloudPut('staff_results',outResults);
@@ -1173,13 +1187,21 @@ function anonRandomId(){ const a=new Uint8Array(12); crypto.getRandomValues(a); 
 async function moveAnonResults(staffId){
   const moving=getResults().filter(r=>r.staffId===staffId&&SCAN_KINDS.includes(r.kind)&&r.consentAnon);
   if(!moving.length||isDemoStaffId(staffId)) return 0;
-  const anonId=anonRandomId();
+  // board#618 ④（3年の掃除と同じ直し）：番号を先に端末へ書いて保存し、その番号で送る。同じ番号・種類・回の行は足さない
+  // （押し直しても2重にならない）。番号は名前の表の端末の分にだけ持つ（staffToName で送る欄に入らない）。
+  // 結果の行には書かない：結果の表はそのままクラウドへ行くので、職員台帳の番号と名前を外した番号がつながってしまうため
+  const roster=getRoster(); const st=roster.find(x=>x.id===staffId);
+  if(st&&!st.anonId){ st.anonId=anonRandomId(); saveRoster(roster); }
+  const anonId=(st&&st.anonId)||anonRandomId();
   const rows=moving.map(r=>({
     anonId, kind:r.kind, round:r.round, takenAt:localDay(r.takenAt), scores:r.scores||{},
     facilityType:'不明', roleClass:'不明', consentAt:r.consentAnonAt?localDay(r.consentAnonAt):null,
   }));
   const cur=await staffCloudGet(ANON_KEY);
-  await staffCloudPut(ANON_KEY,{data:[...cur.data,...rows]});
+  const keyOf=r=>r&&(r.anonId+'|'+r.kind+'|'+r.round);
+  const have=new Set(cur.data.map(keyOf));
+  const add=rows.filter(r=>!have.has(keyOf(r)));
+  if(add.length) await staffCloudPut(ANON_KEY,{data:[...cur.data,...add]});
   return rows.length;
 }
 async function retireStaff(id){

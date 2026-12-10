@@ -592,10 +592,13 @@ function selectCandidate(id) { currentId = id; renderList(); renderInterview(); 
 function deleteCandidate(id, ev) {
   ev.stopPropagation();
   const c = candidates.find(x=>x.id===id);
-  if (!confirm('「'+(c?c.name:'')+'」を削除します。よろしいですか？')) return;
+  // board#618 ②：不採用の人は、クラウドの選考の記録も一緒に消す（取り消しと同じ senkoRemove。消せなかった分は次に開いた時に消す）
+  const inCloud = !!(c && c.judgment === '不採用' && c.senkoId && c.rejectedAt && !isDemoCandidate(c));
+  if (!confirm('「'+(c?c.name:'')+'」を削除します。' + (inCloud ? 'クラウドの選考の記録からも消します。' : '') + 'よろしいですか？')) return;
   candidates = candidates.filter(x=>x.id!==id);
   if (currentId===id) currentId = null;
   save(); renderList(); renderInterview(); renderProfile();
+  if (inCloud) senkoRemove(c.senkoId, c.rejectedAt);
 }
 
 function setField(key, val) { const c = cur(); if (!c) return; c[key] = val; save(); touchCandidate(c); }
@@ -874,7 +877,7 @@ function renderInterview() {
 
     <div class="note-box" style="margin-top:10px">
       🔒 保管・取扱い（検証用ダミー文書 条件5〔仮〕・08_法務\検証用ダミー_奏LSRP運用文書_20260721.md）：保存はこの端末（このパソコン）です。不採用にした人の記録（氏名・採用スキャンの結果・面接の評価・不採用の理由）と、採用した人の採用スキャンの結果と面接の評価は、Fusion Partnersのクラウドの保存場所（米国の事業者Cloudflare社のサービス上。Fusion Partnersだけが鍵を持って読み出せます）にも保存します。採用しなかった人の記録は不採用を決めた日から3年、採用した人の分は退職まで残します。同意をいただいた方は、名前を外して番号にした結果（点数と型など）を、Fusion Partnersが分析のために残します。連絡先・希望の給与・紹介料はクラウドへ送りません。『🎯 面接仮説を生成する』を押した時だけ、名前・ポジション・エゴグラム・エニアグラム・仮説メモ（同意があればLSRPの点）が、Fusionの中継を通ってAI（Claude・Anthropic）へ送られます。『🔍 事実を確認する』を押した時は、その階層の根拠コメントが同じように送られます。
-      本人からの開示請求に対応。不採用者は採用活動終了後6ヶ月以内に削除（候補者一覧の✕で削除）。
+      本人からの開示請求に対応。不採用の人の記録は、候補者一覧の✕で、この端末とクラウドの両方から消せます（本人から求められた時など）。
     </div>
   </div>
 
