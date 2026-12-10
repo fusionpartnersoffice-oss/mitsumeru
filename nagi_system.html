@@ -2314,14 +2314,15 @@ function stripCandidateScores(){
 // board#642（設計 12/10 10:43 の2）：前に凪の「✅ 採用」などで作られた、職員台帳とつながっていない（rosterId の無い）職員で、
 // 受検の結果（エゴグラム・エニアグラム・LSRP）がある人は、点数を外さず、人数を1行で知らせる。
 // 「診断データを同期」は、rosterId の無い職員を、職員台帳の人と名前＋事業所が同じなら同じ人とみなして rosterId を付ける（autoSyncAll の STEP1）
-function hasScanScore(s){ const e=s&&s.ego||{}; return !!(s && ((s.lsrp&&s.lsrp.total) || (Array.isArray(s.enn)&&s.enn.length) || ['CP','NP','A','FC','AC'].some(k=>Number(e[k])))); }
+// rcRaw（採用スキャンの RC の数字）も受検の結果に入れる（設計 12/10 10:47：同意書の「結果」に当たる）
+function hasScanScore(s){ const e=s&&s.ego||{}; return !!(s && ((s.lsrp&&s.lsrp.total) || (Array.isArray(s.enn)&&s.enn.length) || ['CP','NP','A','FC','AC'].some(k=>Number(e[k])) || Number(s.rcRaw))); }
 // board#642（設計 12/10 10:46）：退職者アーカイブ（nagi_retired）に居る人は、rosterId の有無にかかわらず、受検の結果（エゴグラム・エニアグラム・LSRP）を外す
 // （同意書160行「退職したら全回分を削除」）。名前・日付・退職の理由・TA・PM は触らない。開いた時に走らせる
 function stripRetiredScores(){
   let list=[]; try{ list=JSON.parse(localStorage.getItem('nagi_retired')||'[]'); }catch{ return 0; }
   if(!Array.isArray(list)) return 0;
   let n=0;
-  const out=list.map(r=>{ if(!hasScanScore(r)) return r; n++; return { ...r, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, scanRemovedAt:new Date().toISOString() }; });
+  const out=list.map(r=>{ if(!hasScanScore(r)) return r; n++; const { rcRaw, ...rest }=r; return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, scanRemovedAt:new Date().toISOString() }; });
   if(n) localStorage.setItem('nagi_retired', JSON.stringify(out));
   return n;
 }
@@ -2725,7 +2726,7 @@ function goneRosterCheck(){
 function stripGoneRosterStaff(){
   const g = goneRosterCheck();
   if(g.count){
-    const stripScan = s => { const { rosterId, ...rest } = s; return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, rosterGoneAt:new Date().toISOString() }; };
+    const stripScan = s => { const { rosterId, rcRaw, ...rest } = s; return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, rosterGoneAt:new Date().toISOString() }; };
     save('nagi_staff', getAllStaff().map(s=>g.isGone(s)?stripScan(s):s));
     saveRetiredList(getRetired().map(s=>g.isGone(s)?stripScan(s):s));
   }
