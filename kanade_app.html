@@ -1040,7 +1040,7 @@ function renderProfile() {
   </div>
 
   <div class="section">
-    <div class="section-title">最終判定（決定は柴山さん）</div>
+    <div class="section-title">最終判定（決めるのは採用の担当者）</div>
     <div class="field">
       <select onchange="updateBasicField('judgment', this.value)">
         ${optList(JUDGMENT_OPTIONS, c.judgment||JUDGMENT_OPTIONS[0])}
@@ -1128,7 +1128,7 @@ ${c.aiHypothesis ? c.aiHypothesis + '\n\n生成日時：' + (c.aiHypothesisAt||'
 ## 面接官の直感メモ
 ${c.hunch||'—'}
 
-## 最終判定（決定は柴山さん）
+## 最終判定（決めるのは採用の担当者）
 ${c.judgment||'未判定'}
 
 ---
