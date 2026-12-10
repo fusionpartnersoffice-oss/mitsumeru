@@ -49,6 +49,9 @@
     gap: 12px;
   }
 
+  /* board#659（2026-12-10）：375px で右の3つのボタンがはみ出していたので、スマホ幅だけ2段に折り返す */
+  @media (max-width: 480px) { .header { flex-wrap: wrap; row-gap: 8px; } }
+
   .header h1 {
     font-family: 'Noto Serif JP', serif;
     font-size: 20px;
@@ -354,18 +357,16 @@
     <div class="demo-badge" style="background:var(--gold);color:#fff;border-color:var(--gold)">お試し終了</div>
     <h3 style="font-family:'Noto Serif JP',serif;font-weight:400;font-size:18px;margin:12px 0 8px;letter-spacing:2px;">5回のお試しが終わりました</h3>
     <p style="font-size:13px;color:var(--text2);line-height:1.8;margin-bottom:20px;">
-      毎日3分、崩れる前の自分に気づき続けるために。<br>月額プランで続けませんか。
+      毎日3分、崩れる前の自分に気づき続けるために。
     </p>
-    <a href="https://buy.stripe.com/cNi4gA0svgti4VYe9o3sI00" target="_blank" rel="noopener"
-       style="display:block;padding:14px;background:var(--text);color:var(--bg);text-align:center;border-radius:8px;font-size:15px;font-weight:500;text-decoration:none;margin-bottom:6px;letter-spacing:1px;">
-      月額プランに申し込む →
-    </a>
+    <p style="padding:14px;background:var(--bg2);color:var(--text2);text-align:center;border-radius:8px;font-size:14px;margin-bottom:6px;">
+      月額プランは準備中です（今は申し込みできません）
+    </p>
     <p style="font-size:11px;color:var(--text3);text-align:center;margin-bottom:20px;">
-      月額 ¥980（税込）/ 月30回まで ·
       <button onclick="showTokushoho()" style="background:none;border:none;color:var(--text3);font-size:11px;cursor:pointer;text-decoration:underline;padding:0;">特定商取引法</button>
     </p>
     <div style="border-top:1px solid var(--border);padding-top:16px;">
-      <p style="font-size:12px;color:var(--text2);margin-bottom:8px;">お申し込み後、確認メールのコードを入力：</p>
+      <p style="font-size:12px;color:var(--text2);margin-bottom:8px;">お申し込み済みの方は、確認メールのコードを入力：</p>
       <input type="text" id="pro-code-input" placeholder="確認メールに記載のコード"
              style="width:100%;padding:10px;border:1px solid var(--border);border-radius:6px;font-size:14px;background:var(--bg);color:var(--text);margin-bottom:6px;text-transform:uppercase;">
       <p id="pro-code-error" style="display:none;color:var(--red);font-size:11px;margin-bottom:8px;">コードが無効です。確認メールをご確認ください。</p>
@@ -1342,7 +1343,7 @@ function updateAICounter() {
     el.textContent = '今月の残りAI回数：' + rem + '/' + PRO_MONTH_LIMIT;
     el.style.color = rem <= 3 ? 'var(--red)' : rem <= 7 ? 'var(--gold)' : 'var(--text3)';
   } else {
-    el.textContent = rem > 0 ? 'お試し残り：' + rem + '/' + FREE_LIMIT + '回（無料）' : 'お試し終了 ― 月額プランへ';
+    el.textContent = rem > 0 ? 'お試し残り：' + rem + '/' + FREE_LIMIT + '回（無料）' : 'お試し終了（月額プランは準備中）';
     el.style.color = rem <= 1 ? 'var(--red)' : rem <= 2 ? 'var(--gold)' : 'var(--text3)';
   }
 }
