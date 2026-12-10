@@ -226,15 +226,21 @@ document.getElementById('new-person-name').addEventListener('keydown', function 
 // 正規化した緩い一致でO材料の自動候補を探す。一致しなければ何も返さない。
 function findOMaterial(personName) {
   const target = normalizeName(personName);
+  // board#646（柴山さん 12/10 12:06）：AI へ送るのは点数・型・受けた日だけ。名前・法人・事業所・役割は送らない。
+  // 「送る欄を決めて、それだけを写す」形（名簿に欄が増えても、人や所属が分かる欄は送られない）
   const sources = [
-    { key: 'ta_roster', label: 'チームアセスメント／KSA' },
-    { key: 'pm_roster', label: 'PMチェック' },
+    { key: 'ta_roster', label: 'チームアセスメント／KSA', send: ['type', 'date', 'task', 'social', 'ksa', 'ksaGap', 'slStage', 'taskItems', 'socialItems', 'ksaItems'] },
+    { key: 'pm_roster', label: 'PMチェック', send: ['type', 'date', 'p', 'm', 'pmStyle', 'pItems', 'mItems'] },
   ];
   const found = [];
   sources.forEach(src => {
     const list = loadJson(src.key, []);
     const hit = list.find(r => normalizeName(r.name) === target);
-    if (hit) found.push({ label: src.label, record: hit });
+    if (hit) {
+      const record = {};
+      src.send.forEach(k => { if (hit[k] !== undefined) record[k] = hit[k]; });
+      found.push({ label: src.label, record });
+    }
   });
   // board#618（設計 12/10 09:52 の3）：エゴグラム・エニアグラムは、受検の画面の端末の一覧（mitsumeru_scan_roster）ではなく、
   // 同じ端末の職員台帳の結果（いちばん新しい回の点数と型）から名前で探す。職員台帳に居ない人は出さない
