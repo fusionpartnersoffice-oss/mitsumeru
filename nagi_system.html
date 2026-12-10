@@ -2563,6 +2563,9 @@ function findOrCreateCorp(name){
 // board#618 2-2：取り込みで同じ人を探すのは同じ法人の中だけ（ほかの法人の職員と名前で突き合わせない・専務の契約案 第5項）。
 // 法人が分からない時・同じ法人に見つからない時は null（呼び出し元は今まで通り、新しい人として登録するか未マッチにする）
 function findStaffSameCorp(allStaff,allOffices,r){
+  // board#643（設計 12/10 11:25）：取り込む先は、職員台帳とつながっていて（rosterId あり）、職員台帳から外れていない（rosterGoneAt なし）職員だけ。
+  // 辞めて外した人・職員台帳とつながらない人には当てず、呼び出し元の「見つからない」に入れる
+  allStaff=allStaff.filter(s=>s&&s.rosterId&&!s.rosterGoneAt);
   const name=(r.name||'').trim();
   const corp=r.corp?getCorps().find(c=>c.name===r.corp):null;
   if(!name||!corp) return null;
