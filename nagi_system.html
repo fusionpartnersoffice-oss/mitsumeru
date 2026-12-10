@@ -3248,6 +3248,7 @@ function checkURLImport(){
     }
 
     let created=0, updated=0, skipped=0;
+    const notFoundNames=[];
     const allStaff=getAllStaff();
 
     items.forEach(r=>{
@@ -3277,16 +3278,11 @@ function checkURLImport(){
       const name=(entry.name||'').trim();
       if(!name){ skipped++; return; }
 
-      const corpId=findOrCreateCorp(entry.corp);
-      const officeId=findOrCreateOffice(corpId, entry.office);
-      if(!officeId){ skipped++; return; }
-
-      let staff=allStaff.find(s=>s.name===name&&s.officeId===officeId);
-      if(!staff){
-        staff={id:uid(),corpId,officeId,name,role:entry.role,task:0,social:0,p:0,m:0,ksa:0,ego:{CP:0,NP:0,A:0,FC:0,AC:0},enn:[],lsrp:null,importedFrom:'url',importedAt:new Date().toISOString()};
-        allStaff.push(staff);
-        created++;
-      } else { updated++; }
+      // board#643（設計 12/10 11:19 の③）：同期と揃える。同じ法人の中で名前で探し、見つからない人は、
+      // 職員台帳とつながらない職員（と法人・事業所）を新しく作らず、取り込まない
+      let staff=findStaffSameCorp(allStaff, getAllOffices(), {name, corp:entry.corp, office:entry.office});
+      if(!staff){ notFoundNames.push(name); return; }
+      updated++;
 
       // エゴグラム
       if(entry.egogram?.CP!=null) staff.ego={CP:n(entry.egogram.CP),NP:n(entry.egogram.NP),A:n(entry.egogram.A),FC:n(entry.egogram.FC),AC:n(entry.egogram.AC)};
@@ -3315,7 +3311,8 @@ function checkURLImport(){
     renderCurrentTab();
     // URLからパラメータを除去
     history.replaceState({},'',' ');
-    alert(`✅ インポート完了！\n新規登録: ${created}件 / 更新: ${updated}件`);
+    const nf=[...new Set(notFoundNames)];
+    alert(`✅ インポート完了！\n更新: ${updated}件`+(nf.length?`\n⚠️ 職員台帳に見つからないので取り込まなかった人：${nf.slice(0,5).join('・')}${nf.length>5?` ほか ${nf.length-5} 人`:''}`:''));
   }catch(e){
     console.error('URL import error:',e);
   }
