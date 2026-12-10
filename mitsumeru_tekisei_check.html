@@ -862,6 +862,36 @@ async function resendUnsent() {
 window.addEventListener('online', resendUnsent);
 resendUnsent();
 
+// board#618（設計 12/10 09:57）：前の版で受けた結果（届いていない印が無い行）は、自動では送らず消さない。
+// ある時だけ、画面の上に1行と「この端末から消す」を出す。消すのは印の無い行だけ。
+// 画面が入れるデモの受検者と、管理者が読み込むサンプル（決まった法人・日時）は数えない（クラウドへも送られない物のため）
+function isLocalSampleOrDemo(r) {
+  return (r.corp === 'デモ法人' && r.office === 'デモ事業所')
+    || (r.corp === '社会福祉法人 やまびこ会' && String(r.savedAt || '').startsWith('2026-06-14T'));
+}
+function legacyRows() { return loadLocalRoster().filter(r => r && !r.pendingSend && !isLocalSampleOrDemo(r)); }
+function renderLegacyNotice() {
+  let box = document.getElementById('legacy-notice');
+  const n = legacyRows().length;
+  if (!n) { if (box) box.remove(); return; }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'legacy-notice';
+    box.style.cssText = 'padding:8px 12px;margin:8px;border:1px solid var(--danger,#c62828);border-radius:6px;font-size:13px;line-height:1.6;';
+    document.body.insertBefore(box, document.body.firstChild);
+  }
+  box.innerHTML = 'この端末に、前の版で受けた結果が ' + n + ' 件残っています。 <button type="button" onclick="clearLegacyRows()">この端末から消す</button>';
+}
+function clearLegacyRows() {
+  const n = legacyRows().length;
+  if (!n) return;
+  if (!confirm('この端末の前の版の結果 ' + n + ' 件を消します。クラウドに届いている結果は消えません。届いていなかった人は、受け直してもらってください。よろしいですか？')) return;
+  saveRosterList(loadLocalRoster().filter(r => !r || r.pendingSend || isLocalSampleOrDemo(r)));
+  renderLegacyNotice();
+  if (document.getElementById('roster-body')) renderRoster();
+}
+renderLegacyNotice();
+
 // board#618（設計 12/10 09:52 の2）：届いていない人の印。この端末で受けた人にだけ付く（クラウドへ送る中身には入れない）
 function withoutMark(r) { const { pendingSend, ...rest } = r; return rest; }
 function autoSaveToRoster() {
@@ -914,6 +944,7 @@ function onFilterCorpChange() {
 }
 
 function renderRoster() {
+  renderLegacyNotice();
   populateFilters();
   const roster = loadRoster();
   const fc = document.getElementById('filter-corp')?.value || '';
