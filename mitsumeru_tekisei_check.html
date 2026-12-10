@@ -1101,9 +1101,18 @@ function loadSampleData(){
   alert('✅ サンプルデータ5件を読み込みました。');
 }
 
-function clearRoster() {
+// board#648 の3（設計 12/10 11:37）：全件削除は、クラウドの一覧も空にする（鍵あり＝丸ごと置き換え）。書けた時だけ端末も消す。
+// 鍵の無い端末は、端末から消して知らせる（鍵なしの送りはクラウドを消せないため）。確かめは2回
+async function clearRoster() {
   if (!confirm('全件のデータを削除しますか？この操作は元に戻せません。')) return;
-  localStorage.removeItem(ROSTER_KEY);
+  if (!confirm('本当に全件消しますか？ クラウドの一覧からも消します。')) return;
+  if ((localStorage.getItem(SCAN_ACCESS_TOKEN_KEY) || '').trim()) {
+    if (!(await cloudSaveRoster([], true))) { alert('クラウドへ送れなかったので、消していません。もう一度押してください'); return; }
+    localStorage.removeItem(ROSTER_KEY);
+  } else {
+    localStorage.removeItem(ROSTER_KEY);
+    alert('この端末から消しました。クラウドの分は、鍵のある端末でもう一度『全件削除』を押すと消えます。');
+  }
   _cloudView = null;
   renderRoster();
 }

@@ -830,6 +830,35 @@ function renderTapmNotice() {
     + u.map(r => '<button class="btn btn-secondary btn-sm" style="font-size:0.7rem;padding:3px 8px;" data-saved="' + esc(r.savedAt) + '" onclick="removeTapmEntry(this.dataset.saved)">' + esc((r.name || '（名前なし）') + '（' + (r.office || r.corp || '') + '）') + '：この名簿から消す</button>').join('')
     + '</div>';
 }
+// board#648（設計 12/10 11:37 の1）：一覧の行の削除・編集は、クラウドを読み直して、その1行（savedAt）だけを消す・差し替えて書き戻す
+// （端末の名簿で丸ごと置き換えると、クラウドにしか無い人まで消えるため）。読めない・書けない時は、端末も変えずに知らせる。
+// 鍵が無い端末はクラウドを変えられないので、端末だけ変えて知らせる。返り値：'cloud'＝クラウドにも書けた／'local'＝端末だけ／false＝やめた
+const TAPM_LOCAL_ONLY_DEL_MSG = 'この端末から消しました。クラウドの分は、鍵のある端末でもう一度『削除』を押すと消えます。';
+const TAPM_LOCAL_ONLY_EDIT_MSG = 'この端末だけ直しました。クラウドの分は、鍵のある端末でもう一度直すと変わります。';
+const TAPM_LOCAL_ONLY_CLEAR_MSG = 'この端末から消しました。クラウドの分は、鍵のある端末でもう一度『全件削除』を押すと消えます。';
+async function tapmCloudEditOne(savedAt, rec) {
+  if (!tapmHasToken()) return 'local';
+  const verb = rec ? '変えて' : '消して';
+  const cloud = await cloudLoadRoster();
+  if (!cloud) { alert('クラウドの名簿を読めなかったので、' + verb + 'いません。鍵を確かめて、もう一度押してください。'); return false; }
+  const has = cloud.some(x => x && x.savedAt === savedAt);
+  let next;
+  if (rec) next = has ? cloud.map(x => (x && x.savedAt === savedAt) ? rec : x) : cloud.concat([rec]);
+  else { if (!has) return 'cloud'; next = cloud.filter(x => !(x && x.savedAt === savedAt)); }
+  if (!(await cloudSaveRoster(next, true))) { alert('クラウドへ書けなかったので、' + verb + 'いません。鍵を確かめて、もう一度押してください。'); return false; }
+  return 'cloud';
+}
+// board#648 の2：全件削除は、クラウドの名簿も空にする（鍵あり＝丸ごと置き換え）。書けた時だけ端末も消す。確かめは2回
+async function tapmClearAll() {
+  if (tapmHasToken()) {
+    if (!(await cloudSaveRoster([], true))) { alert(TAPM_PUT_FAIL_MSG); return false; }
+    localStorage.removeItem(ROSTER_KEY);
+  } else {
+    localStorage.removeItem(ROSTER_KEY);
+    alert(TAPM_LOCAL_ONLY_CLEAR_MSG);
+  }
+  return true;
+}
 // 1人ずつ消す：クラウドの名簿を読み、この端末の分と合わせた後の名簿からその人を外して、端末とクラウドへ戻す。
 // クラウドを読めなかった時は消さない（クラウドにしか無い人を、この端末の名簿で上書きして消さないため）
 async function removeTapmEntry(savedAt) {
@@ -1008,9 +1037,10 @@ function seedTaDemoDataIfEmpty(){
   ]);
 }
 
-function clearRoster() {
+async function clearRoster() {
   if (!confirm('全件削除しますか？この操作は元に戻せません')) return;
-  localStorage.removeItem(ROSTER_KEY);
+  if (!confirm('本当に全件消しますか？ クラウドの名簿からも消します。')) return;
+  await tapmClearAll();
   renderRoster();
 }
 
@@ -1065,28 +1095,33 @@ function openEdit(idx) {
   document.getElementById('modal-ta-edit').style.display = 'flex';
 }
 
-function saveEdit() {
+async function saveEdit() {
   const idx = parseInt(document.getElementById('ta-edit-idx').value);
-  const roster = loadRoster();
-  if (!roster[idx]) return;
-  roster[idx].name   = document.getElementById('ta-edit-name').value.trim();
-  roster[idx].corp   = document.getElementById('ta-edit-corp').value.trim();
-  roster[idx].office = document.getElementById('ta-edit-office').value.trim();
-  roster[idx].role   = document.getElementById('ta-edit-role').value;
-  roster[idx].date   = document.getElementById('ta-edit-date').value;
-  roster[idx].memo   = document.getElementById('ta-edit-memo').value.trim();
-  saveRoster(roster);
-  cloudSaveRoster(roster, true);
+  const cur = loadRoster()[idx];
+  if (!cur) return;
+  const rec = { ...cur,
+    name:   document.getElementById('ta-edit-name').value.trim(),
+    corp:   document.getElementById('ta-edit-corp').value.trim(),
+    office: document.getElementById('ta-edit-office').value.trim(),
+    role:   document.getElementById('ta-edit-role').value,
+    date:   document.getElementById('ta-edit-date').value,
+    memo:   document.getElementById('ta-edit-memo').value.trim() };
+  const how = await tapmCloudEditOne(cur.savedAt, rec);   // board#648 の1
+  if (!how) return;
+  saveRoster(loadRoster().map(x => (x && x.savedAt === cur.savedAt) ? rec : x));
+  if (how === 'local') alert(TAPM_LOCAL_ONLY_EDIT_MSG);
   document.getElementById('modal-ta-edit').style.display = 'none';
   renderRoster();
 }
 
-function deleteEntry(idx) {
+async function deleteEntry(idx) {
   if (!confirm('このデータを削除しますか？')) return;
-  const roster = loadRoster();
-  roster.splice(idx, 1);
-  localStorage.setItem(ROSTER_KEY, JSON.stringify(roster));
-  cloudSaveRoster(roster, true);
+  const cur = loadRoster()[idx];
+  if (!cur) return;
+  const how = await tapmCloudEditOne(cur.savedAt, null);   // board#648 の1
+  if (!how) return;
+  localStorage.setItem(ROSTER_KEY, JSON.stringify(loadRoster().filter(x => !(x && x.savedAt === cur.savedAt))));
+  if (how === 'local') alert(TAPM_LOCAL_ONLY_DEL_MSG);
   renderRoster();
 }
 

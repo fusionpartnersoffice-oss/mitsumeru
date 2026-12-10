@@ -427,16 +427,28 @@ function addCorp(){
   onCorpChange();
   refreshOfficeCorpSelect();
 }
+// board#648 の4（設計 12/10 11:37）：法人・事業所を消して一緒に消える職員にも、退職で消す時と同じ「消した印」を付け、結果も消す。
+// 印はクラウドへ送られ、次に合わせた時にクラウドからも消える（ほかの端末で戻らない）
+function markStaffDeleted(ids){
+  if(!ids.length) return;
+  const del=getDeleted(); const at=localDateStr();
+  ids.forEach(id=>{ if(!del.some(d=>d.id===id)) del.push({id,at}); });
+  save(DELETED_KEY,del);
+  saveResults(getResults().filter(r=>!ids.includes(r.staffId)));
+}
 function deleteCorp(id){
   if(!confirm('この法人と紐づく事業所・職員データも削除されます。削除しますか？')) return;
+  const gone=getRoster().filter(s=>s.corpId===id).map(s=>s.id);
   save('nagi_corps',getCorps().filter(c=>c.id!==id));
   save('nagi_offices',getAllOffices().filter(o=>o.corpId!==id));
   saveRoster(getRoster().filter(s=>s.corpId!==id));
+  markStaffDeleted(gone);
   renderCorpsList();
   refreshCorpSelect();
   onCorpChange();
   refreshOfficeCorpSelect();
   renderRoster();
+  if(gone.length) staffSync();
 }
 function renderCorpsList(){
   document.getElementById('corps-list').innerHTML=getCorps().map(c=>`
@@ -462,11 +474,14 @@ function addOffice(){
 }
 function deleteOffice(id){
   if(!confirm('この事業所のデータを削除しますか？')) return;
+  const gone=getRoster().filter(s=>s.officeId===id).map(s=>s.id);   // board#648 の4
   save('nagi_offices',getAllOffices().filter(o=>o.id!==id));
   saveRoster(getRoster().filter(s=>s.officeId!==id));
+  markStaffDeleted(gone);
   renderOfficesList();
   onCorpChange();
   renderRoster();
+  if(gone.length) staffSync();
 }
 function renderOfficesList(){
   const corps=getCorps();
