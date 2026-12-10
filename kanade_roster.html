@@ -1233,7 +1233,7 @@ async function staffSyncOnce(){
     const t=new Date(); setSyncStatus(`☁️ クラウドと合わせました（${t.getHours()}:${String(t.getMinutes()).padStart(2,'0')}）`);
     return true;
   }catch(e){
-    setSyncStatus('<span style="color:var(--danger);">クラウドと合わせられませんでした。この端末には残っています。</span> <button class="btn btn-secondary btn-xs" onclick="staffSync()">もう一度</button>');
+    setSyncStatus('<span style="color:var(--danger);">クラウドと合わせられませんでした。この端末での変更（消した印を含む）は、この端末にあります。『もう一度』を押すか次に開いた時に、クラウドへ送ります。</span> <button class="btn btn-secondary btn-xs" onclick="staffSync()">もう一度</button>');
     return false;
   }
 }
