@@ -2315,14 +2315,17 @@ function stripCandidateScores(){
 // 受検の結果（エゴグラム・エニアグラム・LSRP）がある人は、点数を外さず、人数を1行で知らせる。
 // 「診断データを同期」は、rosterId の無い職員を、職員台帳の人と名前＋事業所が同じなら同じ人とみなして rosterId を付ける（autoSyncAll の STEP1）
 // rcRaw（採用スキャンの RC の数字）も受検の結果に入れる（設計 12/10 10:47：同意書の「結果」に当たる）
-function hasScanScore(s){ const e=s&&s.ego||{}; return !!(s && ((s.lsrp&&s.lsrp.total) || (Array.isArray(s.enn)&&s.enn.length) || ['CP','NP','A','FC','AC'].some(k=>Number(e[k])) || Number(s.rcRaw))); }
+// board#643（設計 12/10 11:11）：同意書①に TA・PM が入ったので、TA・PM も受検の結果と同じ扱いにする
+function hasTaPm(s){ return !!(s && (Number(s.task) || Number(s.social) || Number(s.ksa) || Number(s.ksaGap) || s.slStage || s.taImportedAt || Number(s.p) || Number(s.m) || s.pmStyle || s.pmImportedAt)); }
+function stripTaPm(s){ const { slStage, ksaGap, taImportedAt, pmStyle, pmImportedAt, ...rest } = s; return { ...rest, task:null, social:null, ksa:null, p:null, m:null }; }
+function hasScanScore(s){ const e=s&&s.ego||{}; return !!(s && ((s.lsrp&&s.lsrp.total) || (Array.isArray(s.enn)&&s.enn.length) || ['CP','NP','A','FC','AC'].some(k=>Number(e[k])) || Number(s.rcRaw) || hasTaPm(s))); }
 // board#642（設計 12/10 10:46）：退職者アーカイブ（nagi_retired）に居る人は、rosterId の有無にかかわらず、受検の結果（エゴグラム・エニアグラム・LSRP）を外す
-// （同意書160行「退職したら全回分を削除」）。名前・日付・退職の理由・TA・PM は触らない。開いた時に走らせる
+// （同意書160行「退職したら全回分を削除」）。board#643 から TA・PM も外す。名前・日付・退職の理由は触らない。開いた時に走らせる
 function stripRetiredScores(){
   let list=[]; try{ list=JSON.parse(localStorage.getItem('nagi_retired')||'[]'); }catch{ return 0; }
   if(!Array.isArray(list)) return 0;
   let n=0;
-  const out=list.map(r=>{ if(!hasScanScore(r)) return r; n++; const { rcRaw, ...rest }=r; return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, scanRemovedAt:new Date().toISOString() }; });
+  const out=list.map(r=>{ if(!hasScanScore(r)) return r; n++; const { rcRaw, ...rest }=stripTaPm(r); return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, scanRemovedAt:new Date().toISOString() }; });
   if(n) localStorage.setItem('nagi_retired', JSON.stringify(out));
   return n;
 }
@@ -2715,7 +2718,7 @@ function previewUnifiedImport(){
 
 // board#618 同意書の照らし（設計 12/10 09:46 の2・09:58 の3）：職員台帳から取り込んだ人（rosterId のある人）で、職員台帳に居なくなった人は、
 // 受検の結果（ミツメルスキャン・採用スキャンから入ったエゴグラム・エニアグラム・LSRP）を外し、職員台帳の番号も外す。
-// 退職者アーカイブ（nagi_retired）に移した人も同じ。名前・日付・TA・PM（同意書の①②③の外）は触らない。職員台帳とつながっていない人も触らない。
+// 退職者アーカイブ（nagi_retired）に移した人も同じ。board#643 から TA・PM も外す。名前・日付は触らない。職員台帳とつながっていない人も触らない。
 // その端末に職員台帳の保存が無い・空の時は外さない（職員台帳を使っていない端末で、全員の結果が外れてしまうため）。開いた時と同期の時に走らせる
 const NAGI_NOROSTER_MSG = 'この端末に職員台帳が無いので、辞めた人の結果を外す確かめをしていません';
 function goneRosterCheck(){
@@ -2729,7 +2732,7 @@ function goneRosterCheck(){
 function stripGoneRosterStaff(){
   const g = goneRosterCheck();
   if(g.count){
-    const stripScan = s => { const { rosterId, rcRaw, ...rest } = s; return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, rosterGoneAt:new Date().toISOString() }; };
+    const stripScan = s => { const { rosterId, rcRaw, ...rest } = stripTaPm(s); return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, rosterGoneAt:new Date().toISOString() }; };
     save('nagi_staff', getAllStaff().map(s=>g.isGone(s)?stripScan(s):s));
     saveRetiredList(getRetired().map(s=>g.isGone(s)?stripScan(s):s));
   }
@@ -2808,7 +2811,8 @@ function autoSyncAll(){
   });
   save('nagi_staff', allStaff);
 
-  // ── STEP2: TAスキャン → Task/Social/KSA 更新（なければ新規作成）──
+  // ── STEP2: TAスキャン → Task/Social/KSA 更新（見つからない人は取り込まない・board#643）──
+  const notFoundNames = [];
   const allStaff2 = getAllStaff();
   const allOffices2 = getAllOffices();
   taRoster.forEach(r=>{
@@ -2816,15 +2820,8 @@ function autoSyncAll(){
     if(!name){ taSkipped++; return; }
     if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
     let staff = findStaffSameCorp(allStaff2, allOffices2, r);
-    if(!staff){
-      // スタッフ未登録なら新規作成
-      const corpId = findOrCreateCorp(r.corp||'');
-      const officeId = findOrCreateOffice(corpId, r.office||'');
-      if(!officeId){ taSkipped++; return; }
-      const newStaff = {id:uid(),corpId,officeId,name,role:r.role||'一般職',task:0,social:0,p:0,m:0,ksa:0,ego:{CP:0,NP:0,A:0,FC:0,AC:0},enn:[],lsrp:null,importedFrom:'ta_scan',importedAt:new Date().toISOString()};
-      allStaff2.push(newStaff);
-      staff = newStaff;
-    }
+    // board#643（設計 12/10 11:11 の3）：見つからない人は、職員台帳とつながらない職員を新しく作らず、取り込まない
+    if(!staff){ notFoundNames.push(name); return; }
     if(r.task!=null)   staff.task=Number(r.task)||0;
     if(r.social!=null) staff.social=Number(r.social)||0;
     if(r.ksa!=null)    staff.ksa=Number(r.ksa)||0;
@@ -2835,7 +2832,7 @@ function autoSyncAll(){
   });
   save('nagi_staff', allStaff2);
 
-  // ── STEP3: PMスキャン → P/M 更新（なければ新規作成）──
+  // ── STEP3: PMスキャン → P/M 更新（見つからない人は取り込まない・board#643）──
   const allStaff3 = getAllStaff();
   const allOffices3 = getAllOffices();
   pmRoster.forEach(r=>{
@@ -2843,14 +2840,7 @@ function autoSyncAll(){
     if(!name){ pmSkipped++; return; }
     if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
     let staff = findStaffSameCorp(allStaff3, allOffices3, r);
-    if(!staff){
-      const corpId = findOrCreateCorp(r.corp||'');
-      const officeId = findOrCreateOffice(corpId, r.office||'');
-      if(!officeId){ pmSkipped++; return; }
-      const newStaff = {id:uid(),corpId,officeId,name,role:r.role||'管理者クラス',task:0,social:0,p:0,m:0,ksa:0,ego:{CP:0,NP:0,A:0,FC:0,AC:0},enn:[],lsrp:null,importedFrom:'pm_scan',importedAt:new Date().toISOString()};
-      allStaff3.push(newStaff);
-      staff = newStaff;
-    }
+    if(!staff){ notFoundNames.push(name); return; }   // board#643：作らない（STEP2 と同じ）
     if(r.p!=null) staff.p=Number(r.p)||0;
     if(r.m!=null) staff.m=Number(r.m)||0;
     if(r.pmStyle) staff.pmStyle=r.pmStyle;
@@ -2872,7 +2862,8 @@ function autoSyncAll(){
     (pmRoster.length    ? `🎯 PMスキャン: ${pmUpdated}件 更新\n` : '') +
     (goneStaff          ? `🧹 職員台帳に居なくなった人の受検の結果を外した: ${goneStaff}人\n` : '') +
     (gone.noRoster      ? `⚠️ ${NAGI_NOROSTER_MSG}\n` : '') +
-    (noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:'')
+    (noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:'') +
+    (notFoundNames.length ? `\n⚠️ 職員台帳に見つからないので取り込まなかった人：${[...new Set(notFoundNames)].slice(0,5).join('・')}${new Set(notFoundNames).size>5?` ほか ${new Set(notFoundNames).size-5} 人`:''}` : '')
   );
 }
 
