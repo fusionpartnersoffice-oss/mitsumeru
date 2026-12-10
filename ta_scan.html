@@ -756,6 +756,10 @@ async function syncRosterFromCloud() {
 // その端末に職員台帳の保存が無い・空の時は、外さずに1行だけ出す（凪と同じ止め）
 const TAPM_NOROSTER_MSG = 'この端末に職員台帳が無いので、辞めた人の結果を外す確かめをしていません';
 const TAPM_PUT_FAIL_MSG = 'クラウドへ書けなかったので消していません。鍵を確かめて、もう一度押してください。';
+// 設計 12/10 11:26 の1：鍵の無い端末は、クラウドを読めない（戻らない）ので、端末からだけ外して、こう知らせる
+const TAPM_LOCAL_ONLY_MSG = 'この端末から外しました。クラウドの分は、鍵のある端末で開くと消えます。';
+let tapmLocalOnlyNote = false;
+function tapmHasToken() { return !!(localStorage.getItem(SCAN_ACCESS_TOKEN_KEY) || '').trim(); }
 function tapmLoad(k) { try { const v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function tapmKey(name, corp, office) { return [name, corp, office].map(x => String(x || '').trim()).join('\u0001'); }
 function tapmRosterCheck(list) {
@@ -778,11 +782,17 @@ function tapmRosterCheck(list) {
   return { noRoster: false, gone, unknown };
 }
 // 開いた時：鍵のある端末（管理者）は、クラウドの名簿を読んで辞めた人を外し、外した後の名簿をクラウドへ書けた時だけ端末からも外す
-// （設計 12/10 11:23 の1：書けない時は端末も外さない。鍵の無い端末は外さず、管理者が開いた時に外れる）
+// （設計 12/10 11:23 の1：書けない時は端末も外さない）。鍵の無い端末は、端末からだけ外して1行出す（設計 12/10 11:26 の1）
 function stripGoneTapm() {
-  const c = tapmRosterCheck(loadRoster());
+  const roster = loadRoster();
+  const c = tapmRosterCheck(roster);
+  if (!c.noRoster && !tapmHasToken() && c.gone.length) {
+    const g = new Set(c.gone.map(r => r.savedAt));
+    localStorage.setItem(ROSTER_KEY, JSON.stringify(roster.filter(r => !g.has(r.savedAt))));
+    tapmLocalOnlyNote = true;
+  }
   renderTapmNotice();
-  if (!c.noRoster && (localStorage.getItem(SCAN_ACCESS_TOKEN_KEY) || '').trim()) syncRosterFromCloud().then(() => renderRoster());
+  if (!c.noRoster && tapmHasToken()) syncRosterFromCloud().then(() => renderRoster());
   return c.gone.length;
 }
 function renderTapmNotice() {
@@ -796,10 +806,11 @@ function renderTapmNotice() {
     return;
   }
   const u = c.unknown;
-  if (!u.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const localNote = tapmLocalOnlyNote ? '<div>' + esc(TAPM_LOCAL_ONLY_MSG) + '</div>' : '';
+  if (!u.length) { box.style.display = localNote ? 'block' : 'none'; box.innerHTML = localNote; return; }
   const names = u.slice(0, 5).map(r => (r.name || '（名前なし）').trim()).join('・') + (u.length > 5 ? ' ほか ' + (u.length - 5) + ' 人' : '');
   box.style.display = 'block';
-  box.innerHTML = '<div>職員台帳に見つからない人が ' + u.length + ' 人います（' + esc(names) + '）。辞めた人なら『この名簿から消す』を押してください。</div>'
+  box.innerHTML = localNote + '<div>職員台帳に見つからない人が ' + u.length + ' 人います（' + esc(names) + '）。辞めた人なら『この名簿から消す』を押してください。</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">'
     + u.map(r => '<button class="btn btn-secondary btn-sm" style="font-size:0.7rem;padding:3px 8px;" data-saved="' + esc(r.savedAt) + '" onclick="removeTapmEntry(this.dataset.saved)">' + esc((r.name || '（名前なし）') + '（' + (r.office || r.corp || '') + '）') + '：この名簿から消す</button>').join('')
     + '</div>';
@@ -810,6 +821,15 @@ async function removeTapmEntry(savedAt) {
   const r = loadRoster().find(x => x && x.savedAt === savedAt);
   if (!r) { renderTapmNotice(); return; }
   if (!confirm((r.name || '') + ' さんの結果を、この名簿（この端末とクラウド）から消します。元に戻せません。消しますか？')) return;
+  if (!tapmHasToken()) {
+    // 設計 12/10 11:26 の1：鍵が無い時は、端末からだけ消して知らせる（クラウドを読めないので戻らない）
+    localStorage.setItem(ROSTER_KEY, JSON.stringify(loadRoster().filter(x => x && x.savedAt !== savedAt)));
+    tapmLocalOnlyNote = true;
+    alert(TAPM_LOCAL_ONLY_MSG);
+    renderRoster();
+    renderTapmNotice();
+    return;
+  }
   const cloud = await cloudLoadRoster();
   if (!cloud) { alert('クラウドの名簿を読めなかったので、消していません。鍵を確かめて、もう一度押してください。'); return; }
   const next = mergeRosterArrays(loadRoster(), cloud).filter(x => x && x.savedAt !== savedAt);
