@@ -1232,7 +1232,8 @@ function renderCorpDashboard(){
 
   // TAマップ（全事業所を散布）
   const taPts=offices.map(o=>{
-    const st=getStaffByOffice(o.id);
+    // board#643（設計 12/10 11:23 の2）：TA が null の人（未実施・外した人）は、ゼロとして平均に混ぜず除外する（軸Dの 2026-07-26 の直しと揃える）
+    const st=getStaffByOffice(o.id).filter(s=>s.task!=null||s.social!=null);
     if(!st.length) return null;
     const avgTask=st.reduce((a,s)=>a+n(s.task),0)/st.length;
     const avgSoc=st.reduce((a,s)=>a+n(s.social),0)/st.length;
@@ -1245,7 +1246,8 @@ function renderCorpDashboard(){
   });
 
   // PMマップ（全管理者を散布）
-  const mgrs=staff.filter(s=>s.role==='管理者クラス'||s.role==='リーダークラス');
+  // board#643（設計 12/10 11:23 の2）：PM が null の人は (0,0) に出さず除外する（軸Dと揃える）
+  const mgrs=staff.filter(s=>(s.role==='管理者クラス'||s.role==='リーダークラス')&&(s.p!=null||s.m!=null));
   const pmPts=mgrs.map(s=>({x:n(s.p),y:n(s.m),label:s.name.split(' ')[0],col:'#ffb74d'}));
   drawCross('chart-pm-map',pmPts,{
     xLabel:'P行動 →',yLabel:'M行動 ↑',

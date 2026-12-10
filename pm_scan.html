@@ -607,9 +607,10 @@ async function syncRosterFromCloud() {
   const c = tapmRosterCheck(merged);
   if (!c.noRoster && c.gone.length) {
     const g = new Set(c.gone.map(r => r.savedAt));
-    merged = merged.filter(r => !g.has(r.savedAt));
+    const stripped = merged.filter(r => !g.has(r.savedAt));
+    // クラウドへ書けた時だけ、端末からも外す（書けなかった時は、端末は今まで通り合わせるだけで外さない・次に開いた時にやり直す）
+    if (await cloudSaveRoster(stripped, true)) merged = stripped;
     localStorage.setItem(ROSTER_KEY, JSON.stringify(merged));
-    cloudSaveRoster(merged, true);
   } else if (merged.length !== local.length) {
     localStorage.setItem(ROSTER_KEY, JSON.stringify(merged));
   }
@@ -626,6 +627,7 @@ async function syncRosterFromCloud() {
 //  - どちらでもない人（字の揺れ・職員台帳に登録していない人）：外さない。一覧の上に1行で出し、1人ずつ消せるボタンを付ける
 // その端末に職員台帳の保存が無い・空の時は、外さずに1行だけ出す（凪と同じ止め）
 const TAPM_NOROSTER_MSG = 'この端末に職員台帳が無いので、辞めた人の結果を外す確かめをしていません';
+const TAPM_PUT_FAIL_MSG = 'クラウドへ書けなかったので消していません。鍵を確かめて、もう一度押してください。';
 function tapmLoad(k) { try { const v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function tapmKey(name, corp, office) { return [name, corp, office].map(x => String(x || '').trim()).join('\u0001'); }
 function tapmRosterCheck(list) {
@@ -647,14 +649,10 @@ function tapmRosterCheck(list) {
   });
   return { noRoster: false, gone, unknown };
 }
-// 開いた時：この端末の名簿から辞めた人を外す。鍵のある端末（管理者）は、クラウドの名簿も読んで外し、外した後の名簿を戻す
+// 開いた時：鍵のある端末（管理者）は、クラウドの名簿を読んで辞めた人を外し、外した後の名簿をクラウドへ書けた時だけ端末からも外す
+// （設計 12/10 11:23 の1：書けない時は端末も外さない。鍵の無い端末は外さず、管理者が開いた時に外れる）
 function stripGoneTapm() {
-  const roster = loadRoster();
-  const c = tapmRosterCheck(roster);
-  if (!c.noRoster && c.gone.length) {
-    const g = new Set(c.gone.map(r => r.savedAt));
-    localStorage.setItem(ROSTER_KEY, JSON.stringify(roster.filter(r => !g.has(r.savedAt))));
-  }
+  const c = tapmRosterCheck(loadRoster());
   renderTapmNotice();
   if (!c.noRoster && (localStorage.getItem(SCAN_ACCESS_TOKEN_KEY) || '').trim()) syncRosterFromCloud().then(() => renderRoster());
   return c.gone.length;
@@ -688,7 +686,7 @@ async function removeTapmEntry(savedAt) {
   if (!cloud) { alert('クラウドの名簿を読めなかったので、消していません。鍵を確かめて、もう一度押してください。'); return; }
   const next = mergeRosterArrays(loadRoster(), cloud).filter(x => x && x.savedAt !== savedAt);
   // board#643（QA 12/10 11:23）：クラウドへ書けた時だけ、端末からも消す（書けないまま端末だけ消すと、開き直した時にクラウドから戻るため）
-  if (!(await cloudSaveRoster(next, true))) { alert('クラウドから消せなかったので、消していません。鍵と通信を確かめて、もう一度押してください。'); return; }
+  if (!(await cloudSaveRoster(next, true))) { alert(TAPM_PUT_FAIL_MSG); return; }
   localStorage.setItem(ROSTER_KEY, JSON.stringify(next));
   renderRoster();
   renderTapmNotice();
