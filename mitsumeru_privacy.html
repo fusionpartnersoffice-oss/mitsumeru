@@ -275,9 +275,9 @@ article li{
     <table class="doc-table">
       <tr><th>項目</th><th>内容</th></tr>
       <tr><td>事業者名</td><td>Fusion Partners</td></tr>
-      <tr><td>代表者</td><td>柴山靖章</td></tr>
+      <tr><td>代表者</td><td>Fusion Partners 代表</td></tr>
       <tr><td>連絡先メール</td><td>fusion.partners.office@gmail.com</td></tr>
-      <tr><td>対象サービス</td><td>ミツメル / 響（なぜなぜ分析）/ 奏システム / ミツメルスキャン・適性チェック</td></tr>
+      <tr><td>対象サービス</td><td>ミツメル / 響（なぜなぜ分析）/ 奏システム / ミツメルスキャン・適性チェック / TA（チームアセスメント）・PM（PM理論リーダーシップ診断）/ 1on1（面談）</td></tr>
     </table>
 
     <h2><span class="art-num">第2条</span>収集する個人情報</h2>
@@ -305,12 +305,13 @@ article li{
       入力テキストはAnthropicのClaude API（米国）に送信されます。
     </div>
 
-    <h3>奏システム（kanade_app.html）/ ミツメルスキャン・適性チェック</h3>
+    <h3>奏システム（kanade_app.html）/ ミツメルスキャン・適性チェック・TA・PM・1on1</h3>
     <table class="doc-table">
       <tr><th>情報の種類</th><th>具体例</th></tr>
       <tr><td>基本情報</td><td>氏名・フリガナ・所属法人・事業所名（任意）</td></tr>
-      <tr><td>アセスメント結果</td><td>LSRPスコア・判定 / エゴグラム5指標 / RC判定 / エニアグラムTop3</td></tr>
+      <tr><td>アセスメント結果</td><td>LSRPスコア・判定 / エゴグラム5指標 / RC判定 / エニアグラムTop3 / TA・PMの結果</td></tr>
       <tr><td>採用評価データ</td><td>各フェーズのスコア・面接官メモ・最終判定（奏システム）</td></tr>
+      <tr><td>面談の記録（1on1）</td><td>面談した日・本人が選んだ強み・キャリアアンカー・管理者の印と次の一手・AIがまとめた面談の記録（SOAPの形）</td></tr>
     </table>
 
     <h2><span class="art-num">第3条</span>利用目的</h2>
@@ -320,6 +321,7 @@ article li{
       <li>採用選考における面接官の参考情報の提供（奏・ミツメルスキャン・適性チェック）</li>
       <li>クラウド同期機能の提供（ミツメル）</li>
       <li>アプリ機能の提供・改善・品質管理</li>
+      <li>名前を外して番号にした結果を、人材の分析に使うこと（同意した方のみ）</li>
     </ol>
     <div class="highlight">
       <strong>採用アセスメントの使用制限：</strong><br>
@@ -334,14 +336,18 @@ article li{
       <tr><th>サービス</th><th>送信タイミング</th><th>送信されるデータ</th></tr>
       <tr><td>ミツメル</td><td>「判定する」「翌日戦略を生成」「週次/月次サマリー」ボタン押下時</td><td>ジャーナリングメモ・プロファイル・HP/MPデータ等</td></tr>
       <tr><td>響</td><td>AI分析ボタン押下時（毎回）</td><td>入力した現場課題テキスト全文</td></tr>
+      <tr><td>奏</td><td>「🎯 面接仮説を生成する」「🔍 事実を確認する」押下時</td><td>氏名・ポジション・エゴグラム・エニアグラム・仮説メモ（同意があればLSRPの点）、その階層のメモ</td></tr>
+      <tr><td>1on1</td><td>AIのまとめを使う時</td><td>本人が話した言葉（その中に書いた名前を含む）・検査の結果（TA・PM・エゴグラム・エニアグラム）</td></tr>
     </table>
     <div class="warn-box">
-      送信はユーザーのデバイスからAnthropicに<strong>直接</strong>行われます（当社サーバーを経由しません）。<br>
+      ミツメル・奏・1on1 の送信は、Fusion Partnersの中継（Cloudflare上のプログラム）を通ってAnthropicのサーバーへ行われます。中継は送られた中身を保存しない作りです。<br>
+      響の送信は、ユーザーのデバイスからAnthropicに<strong>直接</strong>行われます（当社サーバーを経由しません）。<br>
       Anthropic プライバシーポリシー：<a href="https://www.anthropic.com/privacy" target="_blank" rel="noopener">https://www.anthropic.com/privacy</a>
     </div>
 
     <h3>Cloudflare（米国）</h3>
     <p>ミツメルのクラウド同期機能を有効にした場合、日次データをCloudflare Workers KVに保存します（任意機能）。</p>
+    <p>奏・ミツメルスキャン・適性チェック・TA・PM の結果は、担当者のブラウザのほか、Fusion Partnersのクラウドの保存場所（Cloudflare上）にも保存します。Fusion Partnersだけが鍵を持って読み出せます。名前と結果は別々に保存し、質問への答えの中身は保存しません。</p>
     <p>Cloudflare プライバシーポリシー：<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">https://www.cloudflare.com/privacypolicy/</a></p>
 
     <h2><span class="art-num">第5条</span>要配慮個人情報の取扱い</h2>
@@ -360,14 +366,15 @@ article li{
       <tr><td>ミツメル（通常）</td><td>ユーザーのブラウザ（localStorage）</td><td>ユーザーが削除するまで</td><td>ブラウザのlocalStorageを消去</td></tr>
       <tr><td>ミツメル（クラウド同期）</td><td>Cloudflare KV（米国）</td><td>削除リクエストまで</td><td>fusion.partners.office@gmail.comへ連絡（2週間以内対応）</td></tr>
       <tr><td>響</td><td>ユーザーのブラウザ（localStorage）のみ</td><td>上限50件・ユーザーが削除するまで</td><td>ブラウザのlocalStorageを消去</td></tr>
-      <tr><td>奏・スキャン</td><td>担当者のブラウザ・管理用CSV</td><td>採用活動終了後6ヶ月以内</td><td>担当者が手動削除 / 請求より2週間以内</td></tr>
+      <tr><td>奏・ミツメルスキャン・適性チェック・TA・PM</td><td>担当者のブラウザ・Fusion Partnersのクラウドの保存場所（米国の事業者Cloudflare社のサービス上）・管理用CSV（書き出した時）</td><td>職員：退職まで（退職したら削除）／採用された応募者：職員と同じ／採用されなかった応募者：採用しないと決めた日から3年 ※同意を得た方の名前を外した結果を除く</td><td>期間が来たら削除 / fusion.partners.office@gmail.com への請求より2週間以内</td></tr>
+      <tr><td>1on1</td><td>担当者のブラウザ（localStorage）のみ</td><td>退職まで（退職したら削除）</td><td>担当者が削除 / fusion.partners.office@gmail.com への請求より2週間以内</td></tr>
       <tr><td>ミツメルレーダー（カメラ撮影機能）</td><td>ユーザーのブラウザ（localStorage）のみ。撮影した写真は当社サーバー・Cloudflare KVへは一切送信されません</td><td>ユーザーが削除するまで</td><td>ブラウザのlocalStorageを消去</td></tr>
     </table>
-    <p><strong>当社サーバーへの個人データの収集は行いません。</strong>APIキーはユーザーのブラウザ内（localStorage）に保存されます。共有端末での使用後は必ずAPIキーを削除してください。</p>
+    <p><strong>奏・ミツメルスキャン・適性チェック・TA・PM の結果は、Fusion Partnersのクラウドの保存場所にも保存します（期間は上の表のとおり。詳しくは、受検の時にお渡しする同意書のとおりです）。1on1 の記録は担当者のブラウザのみに保存します。ミツメル（通常）・響・ミツメルレーダーの個人データは、当社のサーバーへは送りません。</strong>APIキーはユーザーのブラウザ内（localStorage）に保存されます。共有端末での使用後は必ずAPIキーを削除してください。</p>
 
     <h2><span class="art-num">第7条</span>安全管理措置</h2>
     <ul>
-      <li>データはユーザーのデバイス上に保存され、当社は原則アクセスしません</li>
+      <li>ミツメル（通常）・響・ミツメルレーダー・1on1 のデータは、ユーザーのデバイス上に保存され、当社は原則アクセスしません。奏・ミツメルスキャン・適性チェック・TA・PM の結果は、Fusion Partnersだけが鍵を持つクラウドの保存場所に置き、見られるのは管理者以上と本人です。</li>
       <li>Cloudflare KVおよびAnthropicへの通信はHTTPS（TLS）で暗号化されます</li>
       <li>APIキー等の認証情報は第三者に提供しません</li>
     </ul>

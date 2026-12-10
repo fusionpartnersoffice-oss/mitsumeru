@@ -162,6 +162,7 @@ function saveRoster(list) { saveJson(ONEON1_ROSTER_KEY, list); }
 function loadRecords() { return loadJson(ONEON1_RECORDS_KEY, []); }
 function saveRecords(list) { saveJson(ONEON1_RECORDS_KEY, list); }
 
+const MITSUMERU_SYNC_URL = 'https://mitsumeru-sync.fusion-partners-office.workers.dev';   // mitsumeru_app.html の SYNC_URL と同じ
 let currentPerson = null;
 let lastSoap = null;
 
@@ -311,7 +312,8 @@ ${oSummary}
       renderSoapResult(lastSoap);
     },
     err => { status.textContent = 'エラー：' + err; },
-    2000
+    2000,
+    MITSUMERU_SYNC_URL   // board#645 B1：Anthropic へ直接送らず、ミツメルの中継（/analyze-proxy）を通す
   );
 }
 
