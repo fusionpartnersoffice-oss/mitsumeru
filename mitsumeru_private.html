@@ -4437,6 +4437,7 @@ function saveEveningHPMPClose(endHP, endMP) {
   const existing = lsLoad('evening', dateAtSave) || {};
   const data = { ...existing, 'hp-close-val': endHP, 'mp-close-val': endMP, _ts: Date.now() };
   localStorage.setItem(lsKey('evening', dateAtSave), JSON.stringify(data));
+  cloudUnsentMark('evening', dateAtSave);   // board#630：送れなかった時に online・起動時の送り直しで拾う（送れたら cloudSave が外す）
   cloudSave('evening', data, dateAtSave);
 }
 
