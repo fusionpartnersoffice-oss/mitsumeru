@@ -214,7 +214,7 @@ td{padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap;}
     <div class="modal-title">🚫 不採用処理</div>
     <input type="hidden" id="reject-candidate-idx">
     <div style="font-size:0.82rem;color:var(--sub);margin-bottom:14px;">
-      <span id="reject-candidate-name" style="font-weight:700;color:var(--text);"></span> をブラックリストに移動します（法令に基づき5年間保管）。
+      <span id="reject-candidate-name" style="font-weight:700;color:var(--text);"></span> をブラックリストに移動します。データは、同意書のとおり、採用しないと決めた日から3年間保管し、その後消します。
     </div>
     <div class="form-group"><label>不採用理由（任意）</label><textarea id="reject-reason" rows="3" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:8px;font-size:0.82rem;"></textarea></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -551,6 +551,51 @@ function getBlacklist(){ try{ return JSON.parse(localStorage.getItem('nagi_black
 function saveBlacklist(arr){ localStorage.setItem('nagi_blacklist', JSON.stringify(arr)); }
 function checkBlacklist(name){ return getBlacklist().find(b=>(b.name||'').trim()===(name||'').trim()); }
 
+// board#642（設計 12/10 10:36・10:40・10:43）：nagi_system.html と同じ。#618 の前に採用スキャンが候補者リストへ点数ごと書いていた分の、点数・型を外す。
+// 名前・ふりがな・法人・事業所・日付だけ残す。不採用者アーカイブ（nagi_blacklist）も同じに外し、保存期限は不採用の日から3年（同意書）より長ければ3年へ縮め、
+// 3年過ぎた人は消す（同意書174行「3年残し、その後消します」）。開いた時に走らせる
+const CANDIDATE_KEEP=['id','sei','mei','seiKana','meiKana','name','nameKana','corp','office','date','savedAt','sentAt','source'];
+const BLACKLIST_KEEP=CANDIDATE_KEEP.concat(['rejectDate','reason','retentionUntil']);
+function plus3y(d){ const t=new Date(d); if(isNaN(t)) return null; t.setFullYear(t.getFullYear()+3); return t.toISOString().slice(0,10); }
+function keepOnly(o, keys){ const r={}; keys.forEach(k=>{ if(o&&o[k]!==undefined) r[k]=o[k]; }); return r; }
+function stripCandidateScores(){
+  const cands=getCandidates();
+  const cOut=cands.map(c=>keepOnly(c, CANDIDATE_KEEP));
+  if(JSON.stringify(cOut)!==JSON.stringify(cands)) saveCandidates(cOut);
+  const bl=getBlacklist();
+  const bOut=bl.map(b=>{
+    const r=keepOnly(b, BLACKLIST_KEEP);
+    const lim=plus3y(r.rejectDate);
+    if(lim && (!r.retentionUntil || r.retentionUntil>lim)) r.retentionUntil=lim;
+    return r;
+  });
+  // 過ぎたかの判定は nagi_system.html の一覧の「期限切れ」と同じ（期限の日まで残りの日数が0以下）
+  const today=new Date();
+  const kept=bOut.filter(b=>{ const until=new Date(b.retentionUntil); return isNaN(until) || Math.ceil((until-today)/(1000*60*60*24))>0; });
+  const removed=bOut.length-kept.length;
+  if(removed || JSON.stringify(bOut)!==JSON.stringify(bl)) saveBlacklist(kept);
+  let box=document.getElementById('nagi-blacklist-expired-notice');
+  if(removed){
+    if(!box){ box=document.createElement('div'); box.id='nagi-blacklist-expired-notice'; box.style.cssText='padding:8px 12px;margin:8px;border:1px solid var(--border,#888);border-radius:6px;font-size:0.8rem;'; document.body.insertBefore(box, document.body.firstChild); }
+    box.textContent=`不採用から3年過ぎた ${removed} 人の記録を消しました`;
+  }
+  return removed;
+}
+
+// board#642（設計 12/10 10:43 の2）：前に凪の「✅ 採用」などで作られた、職員台帳とつながっていない（rosterId の無い）職員で、
+// 受検の結果（エゴグラム・エニアグラム・LSRP）がある人は、点数を外さず、人数を1行で知らせる。
+// 「診断データを同期」は、rosterId の無い職員を、職員台帳の人と名前＋事業所が同じなら同じ人とみなして rosterId を付ける（autoSyncAll の STEP1）
+function hasScanScore(s){ const e=s&&s.ego||{}; return !!(s && ((s.lsrp&&s.lsrp.total) || (Array.isArray(s.enn)&&s.enn.length) || ['CP','NP','A','FC','AC'].some(k=>Number(e[k])))); }
+function showUnlinkedScoreNotice(){
+  const cnt=getAllStaff().filter(s=>s && !s.rosterId && hasScanScore(s)).length;
+  let box=document.getElementById('nagi-unlinked-score-notice');
+  if(cnt){
+    if(!box){ box=document.createElement('div'); box.id='nagi-unlinked-score-notice'; box.style.cssText='padding:8px 12px;margin:8px;border:1px solid var(--warn,#e65100);border-radius:6px;font-size:0.8rem;'; document.body.insertBefore(box, document.body.firstChild); }
+    box.textContent=`職員台帳に居ない職員で、受検の結果がある人が ${cnt} 人います。職員台帳へ登録すると、辞めた時に結果が消えるようになります。`;
+  } else if(box) box.remove();
+  return cnt;
+}
+
 function renderCandidates(){
   const list=getCandidates();
   const tbody=document.getElementById('candidate-tbody');
@@ -616,9 +661,10 @@ function confirmHire(){
   const staffRec={
     id: uid(), corpId, officeId,
     name: c.name, nameKana: c.nameKana||'', role,
-    lsrp: c.lsrp||(c.lsrpTotal?{total:c.lsrpTotal, levelShort:c.lsrpLevelShort}:null),
-    ego: c.egogram ? {CP:c.egogram.CP,NP:c.egogram.NP,A:c.egogram.A,FC:c.egogram.FC,AC:c.egogram.AC} : {},
-    enn: c.enneagram?.top3?.map(t=>({type:t.type||'',name:t.name||'',score:t.score||0}))||[],
+    // 採用スキャンの点数は写さない（職員の結果は職員台帳から取り込む・board#642）
+    lsrp: null,
+    ego: {CP:0,NP:0,A:0,FC:0,AC:0},
+    enn: [],
     task:0, social:0, p:0, m:0,
     transferHistory:[],
     note:`ミツメルスキャンより採用登録（${new Date().toISOString().slice(0,10)}）`,
@@ -649,9 +695,9 @@ function confirmReject(){
   const c=candidates[idx];
   if(!c) return;
   const rejectDate=new Date().toISOString().slice(0,10);
-  const retentionUntil=new Date(new Date().setFullYear(new Date().getFullYear()+5)).toISOString().slice(0,10);
+  const retentionUntil=plus3y(rejectDate);   // 不採用の日から3年（board#642）
   const bl=getBlacklist();
-  bl.unshift({...c, rejectDate, reason, retentionUntil});
+  bl.unshift({...keepOnly(c, CANDIDATE_KEEP), rejectDate, reason, retentionUntil});   // 点数・型は入れない
   saveBlacklist(bl);
   candidates.splice(idx,1);
   saveCandidates(candidates);
@@ -663,6 +709,8 @@ function confirmReject(){
 //  init
 // ════════════════════════════════════════════════════
 document.addEventListener('DOMContentLoaded', ()=>{
+  stripCandidateScores();      // board#642：前の採用スキャンの点数を外す・不採用から3年過ぎた人を消す
+  showUnlinkedScoreNotice();   // board#642：職員台帳とつながっていない職員で結果がある人の人数
   refreshCorpSelect();
   renderStaffList();
 });
