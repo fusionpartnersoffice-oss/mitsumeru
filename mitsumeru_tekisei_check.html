@@ -813,6 +813,38 @@ async function syncRosterFromCloud() {
   if (!cloud) return;
   _cloudView = cloud;
 }
+// board#618（QA差し戻し・設計 12/10 10:01）：管理者の削除は、押した時に鍵ありでクラウドの一覧を読み直し、その読んだ一覧から1人を消して送る。
+// 端末の一覧・画面の _cloudView は送らない（端末の行＝届いていない人・前の版の行はクラウドへ上げない。GET が返る前や読めない時に箱を空にしない）。
+// 読み直しに失敗した時は送らない。返り値：消したら true
+async function cloudReadForAdmin() {
+  try {
+    const token = getScanAccessToken();
+    if (!token) return null;
+    const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(CLOUD_ROSTER_KEY)}&token=${encodeURIComponent(token)}`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (!json.value) return [];
+    const parsed = typeof json.value === 'string' ? JSON.parse(json.value) : json.value;
+    return Array.isArray(parsed.data) ? parsed.data : null;
+  } catch (e) {
+    return null;
+  }
+}
+async function adminDeleteOne(idx) {
+  const gone = loadRoster()[idx];
+  if (!gone) return false;
+  if (!confirm('この受検者のデータを削除しますか？')) return false;
+  const cloud = await cloudReadForAdmin();
+  if (!cloud) { alert('クラウドを読めなかったので、消していません。もう一度押してください'); return false; }
+  if (cloud.some(r => r && r.savedAt === gone.savedAt)) {
+    const next = cloud.filter(r => !(r && r.savedAt === gone.savedAt));
+    if (!(await cloudSaveRoster(next, true))) { alert('クラウドへ送れなかったので、消していません。もう一度押してください'); return false; }
+    _cloudView = next;
+  }
+  saveRosterList(loadLocalRoster().filter(r => r.savedAt !== gone.savedAt));
+  if (_cloudView) _cloudView = _cloudView.filter(r => r.savedAt !== gone.savedAt);
+  return true;
+}
 function loadLocalRoster() {
   try { return JSON.parse(localStorage.getItem(ROSTER_KEY) || '[]'); }
   catch { return []; }
@@ -996,14 +1028,8 @@ function renderRoster() {
   }).join('');
 }
 
-function deleteEntry(idx) {
-  if (!confirm('この受検者のデータを削除しますか？')) return;
-  const roster = loadRoster();
-  const gone = roster.splice(idx, 1)[0];
-  // 端末の分と、開いている間のクラウドの一覧の両方から外す（クラウドの一覧は端末へ保存しない・board#618 設計 12/10 09:52）
-  if (gone) saveRosterList(loadLocalRoster().filter(r => r.savedAt !== gone.savedAt));
-  if (gone && _cloudView) _cloudView = _cloudView.filter(r => r.savedAt !== gone.savedAt);
-  cloudSaveRoster(roster.map(withoutMark), true);
+async function deleteEntry(idx) {
+  if (!(await adminDeleteOne(idx))) return;
   renderRoster();
 }
 
@@ -1285,14 +1311,8 @@ function closeRosterDetail() {
   document.getElementById('roster-detail-overlay').style.display = 'none';
 }
 
-function deleteFromDetail(idx) {
-  if (!confirm('この受検者のデータを削除しますか？')) return;
-  const roster = loadRoster();
-  const gone = roster.splice(idx, 1)[0];
-  // 端末の分と、開いている間のクラウドの一覧の両方から外す（クラウドの一覧は端末へ保存しない・board#618 設計 12/10 09:52）
-  if (gone) saveRosterList(loadLocalRoster().filter(r => r.savedAt !== gone.savedAt));
-  if (gone && _cloudView) _cloudView = _cloudView.filter(r => r.savedAt !== gone.savedAt);
-  cloudSaveRoster(roster.map(withoutMark), true);
+async function deleteFromDetail(idx) {
+  if (!(await adminDeleteOne(idx))) return;
   closeRosterDetail();
   renderRoster();
 }
