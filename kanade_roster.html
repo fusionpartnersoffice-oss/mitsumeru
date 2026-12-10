@@ -873,7 +873,8 @@ function confirmSaveStaff(){
   const roster=getRoster();
   if(editingStaffId){
     const idx=roster.findIndex(s=>s.id===editingStaffId);
-    if(idx>=0) roster[idx]=data; else roster.push(data);
+    // board#649：画面に無い持ち物（名前を外した結果の番号 anonId など）は、編集で保存しても落とさない。画面の欄は data が上書きする
+    if(idx>=0) roster[idx]={...roster[idx], ...data}; else roster.push(data);
   } else {
     roster.push(data);
   }
