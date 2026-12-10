@@ -2297,7 +2297,18 @@ function stripCandidateScores(){
     if(lim && (!r.retentionUntil || r.retentionUntil>lim)) r.retentionUntil=lim;
     return r;
   });
-  if(JSON.stringify(bOut)!==JSON.stringify(bl)) saveBlacklist(bOut);
+  // 不採用から3年過ぎた人は、開いた時に自動で消す（同意書174行「3年残し、その後消します」・設計 12/10 10:40）。
+  // 過ぎたかの判定は一覧の「期限切れ」と同じ（期限の日まで残りの日数が0以下）
+  const today=new Date();
+  const kept=bOut.filter(b=>{ const until=new Date(b.retentionUntil); return isNaN(until) || Math.ceil((until-today)/(1000*60*60*24))>0; });
+  const removed=bOut.length-kept.length;
+  if(removed || JSON.stringify(bOut)!==JSON.stringify(bl)) saveBlacklist(kept);
+  let box=document.getElementById('nagi-blacklist-expired-notice');
+  if(removed){
+    if(!box){ box=document.createElement('div'); box.id='nagi-blacklist-expired-notice'; box.style.cssText='padding:8px 12px;margin:8px;border:1px solid var(--border,#888);border-radius:6px;font-size:0.8rem;'; document.body.insertBefore(box, document.body.firstChild); }
+    box.textContent=`不採用から3年過ぎた ${removed} 人の記録を消しました`;
+  }
+  return removed;
 }
 
 function renderCandidates(){
@@ -4118,7 +4129,7 @@ function renderMitsumeruStatus(d, dateStr){
 }
 
 function init(){
-  stripCandidateScores();   // board#642：#618 の前の採用スキャンの点数を、候補者リスト・不採用者アーカイブから外す
+  stripCandidateScores();   // board#642：#618 の前の採用スキャンの点数を、候補者リスト・不採用者アーカイブから外す。不採用から3年過ぎた人は消す
   stripGoneRosterStaff();   // board#618（設計 12/10 09:58 の3）：開いた時にも、職員台帳に居なくなった人の結果を外す
   refreshCorpSelector();
   refreshOfficeSelectors();
