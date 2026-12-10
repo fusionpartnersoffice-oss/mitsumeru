@@ -711,7 +711,9 @@ async function cloudLoadRoster() {
     const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(CLOUD_ROSTER_KEY)}&token=${encodeURIComponent(token)}`);
     if (!res.ok) return null;
     const json = await res.json();
-    if (!json.value) return null;
+    // board#648（設計 12/10 11:50 の2）：窓口（worker.js 335行）は、まだ一度も書かれていないキーに 200 で {value:null} を返す。
+    // これは「読みは通ったが中身がまだ無い」なので、空の名簿として返す（止めるのは、通信の失敗や 401 など読みそのものの失敗だけ）
+    if (json.value == null) return [];
     const parsed = typeof json.value === 'string' ? JSON.parse(json.value) : json.value;
     return Array.isArray(parsed.data) ? parsed.data : null;
   } catch (e) {
