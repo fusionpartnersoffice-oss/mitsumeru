@@ -2661,8 +2661,14 @@ function autoSyncAll(){
   const rosterResults = loadKey('kanade_roster_results');
   const taRoster    = loadKey('ta_roster');
   const pmRoster    = loadKey('pm_roster');
+  // board#618 同意書の照らし（設計 12/10 09:46 の2）：職員台帳から取り込んだ人（rosterId のある人）で、職員台帳に居なくなった人は、
+  // 受検の結果（ミツメルスキャン・採用スキャンから入ったエゴグラム・エニアグラム・LSRP）を外し、職員台帳の番号も外す。
+  // 退職者アーカイブ（nagi_retired）に移した人も同じ。名前・日付・TA・PM（同意書の①②③の外）は触らない。職員台帳とつながっていない人も触らない
+  const rosterIds = new Set(loadKey('kanade_roster_staff').map(s=>s&&s.id).filter(Boolean));
+  const isGone = s => s && s.rosterId && !rosterIds.has(s.rosterId);
+  const goneStaff = getAllStaff().filter(isGone).length + getRetired().filter(isGone).length;
 
-  const total = rosterStaff.length + taRoster.length + pmRoster.length;
+  const total = rosterStaff.length + taRoster.length + pmRoster.length + goneStaff;
   if(!total){
     alert('同期できるデータがありません。\n職員台帳（kanade_roster.html）に職員を登録するか、TA・PMスキャンを受けてください。');
     return;
@@ -2673,10 +2679,18 @@ function autoSyncAll(){
     (rosterStaff.length ? `📇 職員台帳から取り込む: ${rosterStaff.length}人\n` : '') +
     (taRoster.length    ? `🧭 TAスキャン: ${taRoster.length}件\n` : '') +
     (pmRoster.length    ? `🎯 PMスキャン: ${pmRoster.length}件\n` : '') +
+    (goneStaff          ? `🧹 職員台帳に居なくなった人の受検の結果を外す: ${goneStaff}人\n` : '') +
     `\nよろしいですか？`
   )) return;
 
   let rosterCreated=0, rosterUpdated=0, rosterSkipped=0, taUpdated=0, taSkipped=0, pmUpdated=0, pmSkipped=0, noCorp=0;
+
+  // ── STEP0: 職員台帳に居なくなった人の受検の結果を外す ──
+  const stripScan = s => { const { rosterId, ...rest } = s; return { ...rest, ego:{CP:0,NP:0,A:0,FC:0,AC:0}, enn:[], lsrp:null, rosterGoneAt:new Date().toISOString() }; };
+  if(goneStaff){
+    save('nagi_staff', getAllStaff().map(s=>isGone(s)?stripScan(s):s));
+    saveRetiredList(getRetired().map(s=>isGone(s)?stripScan(s):s));
+  }
 
   // ── STEP1: 職員台帳 → スタッフ登録・更新（結果は職員台帳のいちばん新しい回）──
   // 職員台帳と凪は同じ法人・事業所の表（nagi_corps・nagi_offices）を使うので、法人・事業所の番号をそのまま使う
@@ -2773,6 +2787,7 @@ function autoSyncAll(){
     (rosterStaff.length ? `📇 職員台帳から取り込む: 新規${rosterCreated}人 / 更新${rosterUpdated}人${rosterSkipped?` / 法人・事業所が無く飛ばした ${rosterSkipped}人`:''}\n` : '') +
     (taRoster.length    ? `🧭 TAスキャン: ${taUpdated}件 更新\n` : '') +
     (pmRoster.length    ? `🎯 PMスキャン: ${pmUpdated}件 更新\n` : '') +
+    (goneStaff          ? `🧹 職員台帳に居なくなった人の受検の結果を外した: ${goneStaff}人\n` : '') +
     (noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:'')
   );
 }

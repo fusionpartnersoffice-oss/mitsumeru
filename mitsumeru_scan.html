@@ -816,6 +816,7 @@ function loadRoster() {
   catch { return []; }
 }
 
+function saveRosterList(r) { localStorage.setItem(ROSTER_KEY, JSON.stringify(r)); }
 function autoSaveToRoster() {
   if (!lastResult) return;
   const roster = loadRoster();
@@ -824,7 +825,10 @@ function autoSaveToRoster() {
   localStorage.setItem(ROSTER_KEY, JSON.stringify(roster));
   const msg = document.getElementById('send-ok');
   if (msg) { msg.textContent = '結果を担当者へ送っています…'; msg.style.color = 'var(--sub)'; }
+  const sentAt = lastResult.savedAt;
   cloudSaveRoster(roster).then(ok => {
+    // board#618 同意書の照らし（設計 12/10 09:46 の3）：届いたら（応答の ok）、この端末からその人の結果を消す。届かなかった時は残す（次に送り直す）
+    if (ok) saveRosterList(loadRoster().filter(r => r.savedAt !== sentAt));
     if (!msg) return;
     msg.textContent = ok ? '結果は担当者に届きました' : '届きませんでした。担当者に伝えてください';
     msg.style.color = ok ? 'var(--accent2)' : 'var(--danger)';
