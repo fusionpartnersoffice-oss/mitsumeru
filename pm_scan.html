@@ -552,13 +552,15 @@ const CLOUD_ROSTER_KEY = 'scan_pm_roster';
 async function cloudSaveRoster(roster, withToken) {
   try {
     const t = withToken ? (localStorage.getItem('mitsumeru_scan_access_token') || '').trim() : '';
-    await fetch(`${SYNC_URL}?key=${encodeURIComponent(CLOUD_ROSTER_KEY)}` + (t ? `&token=${encodeURIComponent(t)}` : ''), {
+    const res = await fetch(`${SYNC_URL}?key=${encodeURIComponent(CLOUD_ROSTER_KEY)}` + (t ? `&token=${encodeURIComponent(t)}` : ''), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data: roster, _ts: Date.now() }),
     });
+    return !!(res && res.ok);   // board#643（QA 12/10 11:23）：書けたかを返す（今までの呼び出し元は使っていない）
   } catch (e) {
     // オフライン等での失敗はローカル保存を妨げない（クラウド同期は追加機能のため）
+    return false;
   }
 }
 
@@ -685,8 +687,9 @@ async function removeTapmEntry(savedAt) {
   const cloud = await cloudLoadRoster();
   if (!cloud) { alert('クラウドの名簿を読めなかったので、消していません。鍵を確かめて、もう一度押してください。'); return; }
   const next = mergeRosterArrays(loadRoster(), cloud).filter(x => x && x.savedAt !== savedAt);
+  // board#643（QA 12/10 11:23）：クラウドへ書けた時だけ、端末からも消す（書けないまま端末だけ消すと、開き直した時にクラウドから戻るため）
+  if (!(await cloudSaveRoster(next, true))) { alert('クラウドから消せなかったので、消していません。鍵と通信を確かめて、もう一度押してください。'); return; }
   localStorage.setItem(ROSTER_KEY, JSON.stringify(next));
-  await cloudSaveRoster(next, true);
   renderRoster();
   renderTapmNotice();
 }
