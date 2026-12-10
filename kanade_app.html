@@ -1046,6 +1046,7 @@ function renderProfile() {
         ${optList(JUDGMENT_OPTIONS, c.judgment||JUDGMENT_OPTIONS[0])}
       </select>
     </div>
+    ${c.handedOverAt ? `<div class="field" style="font-size:12px;">職員台帳へ引き継ぎ済み（${esc(KanadeSenko.localDay(c.handedOverAt))}）。採用スキャンの結果と面接の評価は、職員台帳にあります。</div>` : ''}
     ${c.scanResult ? `<div class="field" style="font-size:12px;">採用スキャンの「名前を外した結果」：${c.scanResult.consentAnon ? `同意あり（${esc(KanadeSenko.localDay(c.scanResult.consentAnonAt||''))}）` + (c.judgment === '採用' ? `<br>採用した人の同意は、職員台帳で取り消せます。` : ` <button class="btn btn-secondary" style="padding:2px 8px;font-size:11px;" onclick="revokeAnonConsent()">同意を取り消す</button>`) : (c.scanResult.consentRevokedAt ? '同意を取り消し済み' : '同意なし')}</div>` : ''}
     <div class="field"><label><input type="checkbox" ${c.isBlacklisted?'checked':''} onchange="updateBasicField('isBlacklisted', this.checked)"> ブラックリスト対象</label></div>
     ${c.isBlacklisted ? `
@@ -1184,6 +1185,7 @@ function sendToRoster(id) {
     hireDate: c.desiredStartDate || null,
     aptitudeSummary,
     results: interviewAndScanResults(c),   // board#618 案の6 4：職員の記録の1回目
+    kanadeId: c.id,   // board#618 同意書の照らし（設計 12/10）：職員台帳で登録できた時に、奏の候補者から点数を外すため。端末の中だけで使い、職員台帳のクラウドへは送らない
   };
   let list = [];
   try { list = JSON.parse(localStorage.getItem('kanade_roster_intake')||'[]'); } catch { list = []; }
@@ -1192,6 +1194,37 @@ function sendToRoster(id) {
   toast('職員台帳へ引き継ぎました。kanade_roster.htmlを開いてください');
   window.open('./kanade_roster.html', '_blank');
 }
+
+// board#618 同意書の照らし（設計 12/10 09:46 の1・開発の案）：職員台帳で登録できた候補者の番号が端末の印（kanade_handed_over）にあれば、
+// その候補者から採用スキャンの点数・型・受けた日時と面接の評価を外し、名前・「採用」・「職員台帳へ引き継ぎ済み（日付）」だけを残す。
+// 外し終えた番号は印から消す。「今は登録しない」・未登録の間は職員台帳が印を書かないので、外さない
+const HANDED_OVER_KEY = 'kanade_handed_over';
+function applyHandedOver() {
+  let marks = [];
+  try { marks = JSON.parse(localStorage.getItem(HANDED_OVER_KEY) || '[]'); } catch (e) { marks = []; }
+  if (!marks.length) return false;
+  const done = new Set();
+  let changed = false;
+  marks.forEach(m => {
+    const i = candidates.findIndex(c => String(c.id) === String(m.kanadeId));
+    if (i >= 0) {
+      const c = candidates[i];
+      candidates[i] = { id: c.id, name: c.name || '', judgment: '採用', handedOverAt: m.at || new Date().toISOString(), updatedAt: new Date().toISOString() };
+      changed = true;
+    }
+    done.add(String(m.kanadeId));
+  });
+  if (changed) save();
+  let now = [];
+  try { now = JSON.parse(localStorage.getItem(HANDED_OVER_KEY) || '[]'); } catch (e) { now = []; }
+  localStorage.setItem(HANDED_OVER_KEY, JSON.stringify(now.filter(m => !done.has(String(m.kanadeId)))));
+  return changed;
+}
+window.addEventListener('storage', e => {
+  if (e.key !== HANDED_OVER_KEY) return;
+  load();
+  if (applyHandedOver()) { renderList(); renderInterview(); renderProfile(); }
+});
 
 function copyMd() {
   const c = cur(); if (!c) return;
@@ -1541,6 +1574,7 @@ async function showOldSenko() {
 }
 processIntakeFromURL();
 load();
+applyHandedOver();
 migrateLegacyJudgmentData();
 seedKanadeAppDemoDataIfEmpty();
 renderList(); renderInterview(); renderProfile();
