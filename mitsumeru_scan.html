@@ -921,12 +921,14 @@ function legacyRows() { return loadLocalRoster().filter(r => r && !r.pendingSend
 function renderLegacyNotice() {
   let box = document.getElementById('legacy-notice');
   const n = legacyRows().length;
-  if (!n) { if (box) box.remove(); return; }
+  if (!n || !IS_ADMIN) { if (box) box.remove(); return; }
   if (!box) {
     box = document.createElement('div');
     box.id = 'legacy-notice';
-    box.style.cssText = 'padding:8px 12px;margin:8px;border:1px solid var(--danger,#c62828);border-radius:6px;font-size:13px;line-height:1.6;';
-    document.body.insertBefore(box, document.body.firstChild);
+    box.style.cssText = 'padding:8px 12px;margin:8px 0;border:1px solid var(--danger,#c62828);border-radius:6px;font-size:13px;line-height:1.6;';
+    // 管理者の一覧（受検者一覧の画面）の上にだけ出す。受ける人の画面には出さない（設計 12/10 10:07）
+    const page = document.getElementById('page-5');
+    page.insertBefore(box, page.firstChild);
   }
   box.innerHTML = 'この端末に、前の版で受けた結果が ' + n + ' 件残っています。 <button type="button" onclick="clearLegacyRows()">この端末から消す</button>';
 }
@@ -938,7 +940,7 @@ function clearLegacyRows() {
   renderLegacyNotice();
   if (document.getElementById('roster-body')) renderRoster();
 }
-renderLegacyNotice();
+// 1行は受検者一覧（renderRoster）を出す時にだけ作る（設計 12/10 10:07：受ける人の画面には出さない）
 applyModeVisibility();
 
 function saveToRoster() {

@@ -2695,7 +2695,7 @@ function autoSyncAll(){
 
   const total = rosterStaff.length + taRoster.length + pmRoster.length + goneStaff;
   if(!total){
-    alert('同期できるデータがありません。\n職員台帳（kanade_roster.html）に職員を登録するか、TA・PMスキャンを受けてください。');
+    alert('同期できるデータがありません。\n職員台帳（kanade_roster.html）に職員を登録するか、TA・PMスキャンを受けてください。' + (gone.noRoster ? `\n\n⚠️ ${NAGI_NOROSTER_MSG}` : ''));
     return;
   }
 
