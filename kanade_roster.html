@@ -995,7 +995,17 @@ function roundsTableHtml(staffId){
   return `<div style="margin-bottom:10px;padding:8px;background:var(--bg);border-radius:6px;overflow-x:auto;">
     <div style="font-size:0.82rem;margin-bottom:6px;">📊 回ごとの結果</div>
     <table style="font-size:0.72rem;"><thead><tr><th>回</th><th>種類</th><th>受けた日</th><th>LSRP</th><th>エゴグラム CP/NP/A/FC/AC</th><th>RC</th><th>エニアグラム上位</th><th>名前を外した結果の同意</th></tr></thead><tbody>${rows}</tbody></table>
+    ${list.some(r=>r.consentAnon)?`<div style="margin-top:6px;font-size:0.75rem;">同意あり：退職で消す時、点数と型だけを名前を外して残します。 <button class="btn btn-secondary btn-xs" onclick="revokeAnonConsent('${esc(staffId)}')">同意を取り消す</button></div>`:''}
   </div>`;
+}
+// board#618 ⑨：本人が「名前を外した結果」の同意を撤回した時、その人の全回の同意を外す（退職で消す時に移らなくなる）
+async function revokeAnonConsent(staffId){
+  const s=getRoster().find(x=>x.id===staffId);
+  if(!confirm(`${s?.name||''} さんの「名前を外した結果」の同意を、全部の回で取り消します。退職で消す時、結果は名前を外しても残さず、すべて消します。よろしいですか？`)) return;
+  const now=new Date().toISOString();
+  saveResults(getResults().map(r=>(r.staffId===staffId&&r.consentAnon)?{...r,consentAnon:false,consentAnonAt:null,consentRevokedAt:now,updatedAt:now}:r));
+  renderDiagRows();
+  await staffSync();
 }
 // 受検の結果から、点数と型だけを写す（質問への答えの中身・メモは写さない）
 function scanScores(r){
