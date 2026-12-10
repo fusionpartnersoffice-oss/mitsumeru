@@ -1859,7 +1859,7 @@ function saveRetire(){
   if(idx<0) return;
   const s=staff[idx];
   const off=getAllOffices().find(o=>o.id===s.officeId);
-  const corp=getAllCorps().find(c=>c.id===s.corpId);
+  const corp=getCorps().find(c=>c.id===s.corpId);
   // 保存期限：退職日から5年（労働関係書類の法定保存期間）
   const retentionUntil=new Date(retireDate);
   retentionUntil.setFullYear(retentionUntil.getFullYear()+5);
