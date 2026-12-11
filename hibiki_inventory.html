@@ -97,6 +97,24 @@ select option{background:var(--card);}
 .kanban-label-row b{display:inline-block;width:90px;color:#555;}
 .kanban-label-footer{margin-top:8px;font-size:.7rem;color:#888;text-align:right;}
 
+/* board#661：定数・数える・頼む物 */
+.ts-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:10px;}
+.ts-name{font-weight:700;font-size:.88rem;margin-bottom:8px;}
+.ts-row{display:flex;flex-wrap:wrap;gap:10px;}
+.ts-field{flex:1 1 140px;min-width:0;}
+.ts-field label{font-size:.72rem;color:var(--sub);display:block;margin-bottom:4px;}
+.ts-field input{font-size:1rem;padding:8px 10px;}
+.ts-hint{font-size:.7rem;color:var(--sub);margin-top:3px;}
+.ts-hint button{font-size:.7rem;padding:2px 8px;margin-left:4px;}
+.ts-due{display:inline-block;font-size:.7rem;font-weight:700;padding:2px 9px;border-radius:10px;background:rgba(239,83,80,.25);color:#ef9a9a;margin-left:6px;}
+.ts-order{width:100%;border-collapse:collapse;font-size:.8rem;margin:10px 0;}
+.ts-order th,.ts-order td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left;overflow-wrap:anywhere;}
+.ts-order th{color:var(--sub);font-size:.72rem;}
+.order-sheet h2{font-size:1.1rem;margin-bottom:6px;}
+.order-sheet p{font-size:.8rem;margin-bottom:8px;}
+.order-sheet table{width:100%;border-collapse:collapse;font-size:.9rem;}
+.order-sheet th,.order-sheet td{border:1px solid #333;padding:6px 8px;text-align:left;}
+
 @media print{
   body > *:not(#kanbanPrintSheet){display:none !important;}
   #kanbanPrintSheet{display:block !important;padding:0;}
@@ -151,6 +169,7 @@ select option{background:var(--card);}
   <nav class="tab-nav" id="tabNav">
     <button class="tab-btn active" onclick="showTab('items')" id="tabBtn-items">📦 品目管理・ABC分析</button>
     <button class="tab-btn" onclick="showTab('stock')" id="tabBtn-stock">🔄 在庫管理（2ビン・カンバン）</button>
+    <button class="tab-btn" onclick="showTab('teisu')" id="tabBtn-teisu">🧮 定数・数える・頼む物</button>
   </nav>
 
   <!-- 品目管理・ABC分析（C-1） -->
@@ -222,6 +241,14 @@ select option{background:var(--card);}
     </div>
 
     <div id="stockList"></div>
+  </div>
+
+  <!-- board#661：定数・発注点・数える・頼む物 -->
+  <div class="tab-panel" id="tab-teisu">
+    <div class="module-title">🧮 定数・数える・頼む物</div>
+    <div class="module-desc">品目ごとに「定数（置いておく数）」と「発注点（この数まで減ったら頼む）」を決め、今ある数を数えて入れると、頼む物と頼む数が出ます。空の欄には目安を出します（目安＝発注点：日次消費量×リードタイム＋安全在庫数／定数：発注点＋発注ロット数・小数は切り上げ）。目安をそのまま使うか、直すかは、決める人が決めてください。</div>
+    <div id="teisuOrder"></div>
+    <div id="teisuList"></div>
   </div>
 </div>
 
@@ -318,6 +345,7 @@ function openFacility(id) {
   showTab('items');
   renderItems();
   renderStock();
+  renderTeisu();
 }
 
 function goList() {
@@ -382,6 +410,7 @@ function submitItemForm() {
   hideItemForm();
   renderItems();
   renderStock();
+  renderTeisu();
 }
 function deleteItem(itemId) {
   if (!confirm('この品目を削除しますか？')) return;
@@ -389,6 +418,7 @@ function deleteItem(itemId) {
   saveCurrentInventory();
   renderItems();
   renderStock();
+  renderTeisu();
 }
 
 function computeAbcRanks(items) {
@@ -598,6 +628,8 @@ function buildKanbanLabelHtml(it) {
   return `<div class="kanban-label">
     <div class="kanban-label-title">${esc(it.itemName)}</div>
     <div class="kanban-label-row"><b>カテゴリ</b>${esc(it.category)}</div>
+    <div class="kanban-label-row"><b>定数</b>${esc(teisuOf(it).par)}${esc(it.unit || '')}${teisuOf(it).parGuess ? '（目安）' : ''}</div>
+    <div class="kanban-label-row"><b>発注点</b>${esc(teisuOf(it).rop)}${esc(it.unit || '')}${teisuOf(it).ropGuess ? '（目安）' : ''}</div>
     <div class="kanban-label-row"><b>発注ロット数</b>${esc(it.lotSize)}${esc(it.unit || '')}</div>
     <div class="kanban-label-row"><b>安全在庫数</b>${esc(it.safetyStock)}${esc(it.unit || '')}</div>
     <div class="kanban-label-row"><b>発注先</b>${esc(it.supplier || '—')}</div>
@@ -626,6 +658,83 @@ function printAllKanbanLabels() {
   if (!items.length) { alert('品目が登録されていません。'); return; }
   const sheet = document.getElementById('kanbanPrintSheet');
   sheet.innerHTML = `<div class="kanban-grid">${items.map(buildKanbanLabelHtml).join('')}</div>`;
+  sheet.classList.add('visible');
+  window.print();
+  sheet.classList.remove('visible');
+}
+
+// ═══════════════════════════════════════════════
+//  board#661：定数・発注点・数える・頼む物
+//  品目に parLevel（定数）・reorderPoint（発注点）・onHand（今ある数）・countedAt（数えた日時）を足す。
+//  欄が無い品目（前のデータ）は空として読む。空の定数・発注点は目安で回し、画面と札に「目安」と出す
+// ═══════════════════════════════════════════════
+function numOrNull(v) { return (v === null || v === undefined || v === '' || !isFinite(Number(v))) ? null : Number(v); }
+function guessRop(it) { return Math.ceil((parseFloat(it.dailyConsumption) || 0) * (parseFloat(it.leadTime) || 0) + (parseFloat(it.safetyStock) || 0)); }
+function guessPar(it) { return guessRop(it) + Math.ceil(parseFloat(it.lotSize) || 0); }
+function teisuOf(it) {
+  const r = numOrNull(it.reorderPoint), p = numOrNull(it.parLevel);
+  return { rop: r ?? guessRop(it), ropGuess: r === null, par: p ?? guessPar(it), parGuess: p === null, onHand: numOrNull(it.onHand) };
+}
+// 頼む数＝定数−今ある数を、発注ロット数の倍数に切り上げる（ロットが0・空なら1つ単位）
+function orderQty(it) {
+  const t = teisuOf(it), lot = parseFloat(it.lotSize) || 0, need = t.par - t.onHand;
+  if (need <= 0) return 0;
+  return lot > 0 ? Math.ceil(need / lot) * lot : Math.ceil(need);
+}
+function dueItems() {
+  return (currentInventory.items || []).filter(it => { const t = teisuOf(it); return t.onHand !== null && t.onHand <= t.rop; });
+}
+function setTeisu(itemId, key, value) {
+  const item = getItemById(itemId); if (!item) return;
+  item[key] = numOrNull(value);
+  if (key === 'onHand') item.countedAt = item.onHand === null ? null : new Date().toISOString();
+  saveCurrentInventory(); renderTeisu();
+}
+function useGuess(itemId, key) {
+  const item = getItemById(itemId); if (!item) return;
+  item[key] = key === 'reorderPoint' ? guessRop(item) : guessPar(item);
+  saveCurrentInventory(); renderTeisu();
+}
+function fmtDateTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${fmtDate(iso)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+function orderRowsHtml(list) {
+  return list.map(it => { const t = teisuOf(it), q = orderQty(it), u = esc(it.unit || '');
+    return `<tr><td>${esc(it.itemName)}</td><td>${t.onHand}${u}</td><td>${t.rop}${u}${t.ropGuess ? '（目安）' : ''}</td><td>${t.par}${u}${t.parGuess ? '（目安）' : ''}</td><td><b>${q}${u}</b>${q === 0 ? '（定数が今ある数以下・定数を見直す）' : ''}</td><td>${esc(it.supplier || '—')}</td></tr>`; }).join('');
+}
+function renderTeisu() {
+  const items = currentInventory.items || [];
+  const list = document.getElementById('teisuList'), box = document.getElementById('teisuOrder');
+  if (!items.length) { box.innerHTML = ''; list.innerHTML = '<div style="font-size:.8rem;color:var(--sub);">品目管理タブでまず品目を登録してください。</div>'; return; }
+  const due = dueItems(), notCounted = items.filter(it => teisuOf(it).onHand === null).length;
+  box.innerHTML = `<div class="ts-card"><div class="ts-name">📝 頼む物（今ある数が発注点以下：${due.length}品目）</div>
+    ${due.length ? `<div style="overflow-x:auto;"><table class="ts-order"><tr><th>品目</th><th>今ある数</th><th>発注点</th><th>定数</th><th>頼む数</th><th>発注先</th></tr>${orderRowsHtml(due)}</table></div>
+      <button class="hdr-btn" onclick="printOrderSheet()">🖨️ 頼む物を印刷</button>` : '<div class="ts-hint">今は頼む物はありません。</div>'}
+    ${notCounted ? `<div class="ts-hint">まだ数えていない品目：${notCounted}品目（数えると、ここに入るか決まります）</div>` : ''}</div>`;
+  list.innerHTML = items.map(it => { const t = teisuOf(it), u = esc(it.unit || ''), id = it.itemId, isDue = due.includes(it);
+    return `<div class="ts-card">
+      <div class="ts-name">${esc(it.itemName)}${isDue ? '<span class="ts-due">頼む</span>' : ''}</div>
+      <div class="ts-row">
+        <div class="ts-field"><label>発注点（この数まで減ったら頼む）</label>
+          <input type="number" min="0" step="1" value="${t.ropGuess ? '' : t.rop}" placeholder="目安 ${guessRop(it)}" onchange="setTeisu('${id}','reorderPoint',this.value)">
+          <div class="ts-hint">目安：${guessRop(it)}${u}${t.ropGuess ? '（空なので目安で回しています）<button class="hdr-btn" onclick="useGuess(\'' + id + '\',\'reorderPoint\')">目安を入れる</button>' : ''}</div></div>
+        <div class="ts-field"><label>定数（置いておく数）</label>
+          <input type="number" min="0" step="1" value="${t.parGuess ? '' : t.par}" placeholder="目安 ${guessPar(it)}" onchange="setTeisu('${id}','parLevel',this.value)">
+          <div class="ts-hint">目安：${guessPar(it)}${u}${t.parGuess ? '（空なので目安で回しています）<button class="hdr-btn" onclick="useGuess(\'' + id + '\',\'parLevel\')">目安を入れる</button>' : ''}</div></div>
+        <div class="ts-field"><label>今ある数（数える）</label>
+          <input type="number" min="0" step="1" value="${t.onHand ?? ''}" placeholder="数えて入れる" onchange="setTeisu('${id}','onHand',this.value)">
+          <div class="ts-hint">${it.countedAt ? '数えた日時：' + fmtDateTime(it.countedAt) : 'まだ数えていません'}</div></div>
+      </div></div>`; }).join('');
+}
+function printOrderSheet() {
+  const due = dueItems();
+  if (!due.length) { alert('頼む物はありません。'); return; }
+  const sheet = document.getElementById('kanbanPrintSheet');
+  sheet.innerHTML = `<div class="order-sheet"><h2>頼む物 ／ ${esc(lookupFacilityName(currentFacilityId) || '')}</h2>
+    <p>印刷日：${fmtDateTime(new Date().toISOString())}　（今ある数が発注点以下の品目。頼む数＝定数−今ある数を、発注ロット数の倍数に切り上げ）</p>
+    <table><tr><th>品目</th><th>今ある数</th><th>発注点</th><th>定数</th><th>頼む数</th><th>発注先</th></tr>${orderRowsHtml(due)}</table></div>`;
   sheet.classList.add('visible');
   window.print();
   sheet.classList.remove('visible');
