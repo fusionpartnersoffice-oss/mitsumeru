@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>眠る前の音</title>
-<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-11 23:06（開発・`date`実測）
+<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-11 23:08（開発・`date`実測）
      柴山さん専用の非公開ページ（GitHub Pages の nemuri.html も同じ中身）。音はページの中で作る（Web Audio）。外へ送らない・外から読み込まない -->
 <style>
   :root { --bg:#12151b; --card:#1c2029; --line:#2e3442; --text:#e6e8ee; --sub:#9aa3b5; --accent:#7f9cd6; --warm:#e8c27a; }
@@ -394,7 +394,11 @@ function lightUpdate() {
   if (!armed) return;
   const now = Date.now();
   if (now < riseAt) { night.style.background = '#000'; infoText(); return; }
-  if (!riseLogged) { riseLogged = true; log(`明るくなり始めた。音の状態：${ctx.state}`); }
+  if (!riseLogged) {
+    riseLogged = true; log(`明るくなり始めた。音の状態：${ctx.state}`);
+    // 何時間も先の予約は、端末が音の時計を止める・ずらすと鳴らない。明るくなり始めた時に音を起こし、その時の時計で予約を取り直す
+    if (chimeOn && now < wakeAt) ctx.resume().then(() => { if (!armed) return; dropChime(); scheduleChime(); log(`明るくなり始めた時に音の予約を取り直した。音の状態：${ctx.state}`); });
+  }
   const p = Math.min(1, (now - riseAt) / (wakeAt - riseAt));
   night.style.background = mix(p);
   document.getElementById('woke').classList.add('on');
