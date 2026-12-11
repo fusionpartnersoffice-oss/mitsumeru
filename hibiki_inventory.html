@@ -115,6 +115,8 @@ select option{background:var(--card);}
 .order-sheet table{width:100%;border-collapse:collapse;font-size:.9rem;}
 .order-sheet th,.order-sheet td{border:1px solid #333;padding:6px 8px;text-align:left;}
 
+@media (max-width:480px){ .tab-nav{flex-wrap:wrap;overflow-x:visible;} .tab-btn{padding:10px 10px;} }   /* board#661 決め③：375px で新しいタブが隠れないように */
+
 @media print{
   body > *:not(#kanbanPrintSheet){display:none !important;}
   #kanbanPrintSheet{display:block !important;padding:0;}
@@ -670,10 +672,12 @@ function printAllKanbanLabels() {
 // ═══════════════════════════════════════════════
 function numOrNull(v) { return (v === null || v === undefined || v === '' || !isFinite(Number(v))) ? null : Number(v); }
 function guessRop(it) { return Math.ceil((parseFloat(it.dailyConsumption) || 0) * (parseFloat(it.leadTime) || 0) + (parseFloat(it.safetyStock) || 0)); }
-function guessPar(it) { return guessRop(it) + Math.ceil(parseFloat(it.lotSize) || 0); }
+function ropOf(it) { const r = numOrNull(it.reorderPoint); return r ?? guessRop(it); }
+// 定数の目安＝使っている発注点（人が決めた数、空なら目安）＋発注ロット数（設計 21:06 の決め①）
+function guessPar(it) { return ropOf(it) + Math.ceil(parseFloat(it.lotSize) || 0); }
 function teisuOf(it) {
   const r = numOrNull(it.reorderPoint), p = numOrNull(it.parLevel);
-  return { rop: r ?? guessRop(it), ropGuess: r === null, par: p ?? guessPar(it), parGuess: p === null, onHand: numOrNull(it.onHand) };
+  return { rop: ropOf(it), ropGuess: r === null, par: p ?? guessPar(it), parGuess: p === null, onHand: numOrNull(it.onHand) };
 }
 // 頼む数＝定数−今ある数を、発注ロット数の倍数に切り上げる（ロットが0・空なら1つ単位）
 function orderQty(it) {
@@ -684,16 +688,24 @@ function orderQty(it) {
 function dueItems() {
   return (currentInventory.items || []).filter(it => { const t = teisuOf(it); return t.onHand !== null && t.onHand <= t.rop; });
 }
-function setTeisu(itemId, key, value) {
+const TS_INPUT = { reorderPoint: 0, parLevel: 1, onHand: 2 };
+function tsCard(itemId) { return document.querySelector(`#teisuList .ts-card[data-id="${itemId}"]`); }
+// 数を入れた時は、一覧を描き直さない（次の欄をタップした時に、その欄が消えて入らないため・決め②）。
+// その品目のカードの字と、上の「頼む物」だけを書き換える。マイナスは0として扱う（決め⑤）
+function setTeisu(itemId, key, value, el) {
   const item = getItemById(itemId); if (!item) return;
-  item[key] = numOrNull(value);
+  let n = numOrNull(value);
+  if (n !== null && n < 0) n = 0;
+  if (el && n !== null && String(n) !== el.value) el.value = String(n);
+  item[key] = n;
   if (key === 'onHand') item.countedAt = item.onHand === null ? null : new Date().toISOString();
-  saveCurrentInventory(); renderTeisu();
+  saveCurrentInventory(); updateTeisuCard(itemId); renderTeisuOrder();
 }
 function useGuess(itemId, key) {
   const item = getItemById(itemId); if (!item) return;
   item[key] = key === 'reorderPoint' ? guessRop(item) : guessPar(item);
-  saveCurrentInventory(); renderTeisu();
+  const c = tsCard(itemId); if (c) c.querySelectorAll('input')[TS_INPUT[key]].value = String(item[key]);
+  saveCurrentInventory(); updateTeisuCard(itemId); renderTeisuOrder();
 }
 function fmtDateTime(iso) {
   if (!iso) return '';
@@ -704,30 +716,50 @@ function orderRowsHtml(list) {
   return list.map(it => { const t = teisuOf(it), q = orderQty(it), u = esc(it.unit || '');
     return `<tr><td>${esc(it.itemName)}</td><td>${t.onHand}${u}</td><td>${t.rop}${u}${t.ropGuess ? '（目安）' : ''}</td><td>${t.par}${u}${t.parGuess ? '（目安）' : ''}</td><td><b>${q}${u}</b>${q === 0 ? '（定数が今ある数以下・定数を見直す）' : ''}</td><td>${esc(it.supplier || '—')}</td></tr>`; }).join('');
 }
-function renderTeisu() {
-  const items = currentInventory.items || [];
-  const list = document.getElementById('teisuList'), box = document.getElementById('teisuOrder');
-  if (!items.length) { box.innerHTML = ''; list.innerHTML = '<div style="font-size:.8rem;color:var(--sub);">品目管理タブでまず品目を登録してください。</div>'; return; }
+function tsHint(it, key) {
+  const t = teisuOf(it), u = esc(it.unit || ''), id = it.itemId;
+  if (key === 'onHand') return it.countedAt ? '数えた日時：' + fmtDateTime(it.countedAt) : 'まだ数えていません';
+  const guess = key === 'reorderPoint' ? guessRop(it) : guessPar(it), empty = key === 'reorderPoint' ? t.ropGuess : t.parGuess;
+  return `目安：${guess}${u}` + (empty ? `（空なので目安で回しています）<button class="hdr-btn" onclick="useGuess('${id}','${key}')">目安を入れる</button>` : '');
+}
+function updateTeisuCard(itemId) {
+  const it = getItemById(itemId), c = tsCard(itemId); if (!it || !c) return;
+  const hints = c.querySelectorAll('.ts-hint'), inputs = c.querySelectorAll('input');
+  ['reorderPoint', 'parLevel', 'onHand'].forEach((k, i) => { hints[i].innerHTML = tsHint(it, k); });
+  inputs[0].placeholder = '目安 ' + guessRop(it); inputs[1].placeholder = '目安 ' + guessPar(it);
+  c.querySelector('.ts-due-slot').innerHTML = dueItems().includes(it) ? '<span class="ts-due">頼む</span>' : '';
+}
+function renderTeisuOrder() {
+  const items = currentInventory.items || [], box = document.getElementById('teisuOrder');
+  if (!items.length) { box.innerHTML = ''; return; }
   const due = dueItems(), notCounted = items.filter(it => teisuOf(it).onHand === null).length;
   box.innerHTML = `<div class="ts-card"><div class="ts-name">📝 頼む物（今ある数が発注点以下：${due.length}品目）</div>
     ${due.length ? `<div style="overflow-x:auto;"><table class="ts-order"><tr><th>品目</th><th>今ある数</th><th>発注点</th><th>定数</th><th>頼む数</th><th>発注先</th></tr>${orderRowsHtml(due)}</table></div>
       <button class="hdr-btn" onclick="printOrderSheet()">🖨️ 頼む物を印刷</button>` : '<div class="ts-hint">今は頼む物はありません。</div>'}
     ${notCounted ? `<div class="ts-hint">まだ数えていない品目：${notCounted}品目（数えると、ここに入るか決まります）</div>` : ''}</div>`;
-  list.innerHTML = items.map(it => { const t = teisuOf(it), u = esc(it.unit || ''), id = it.itemId, isDue = due.includes(it);
-    return `<div class="ts-card">
-      <div class="ts-name">${esc(it.itemName)}${isDue ? '<span class="ts-due">頼む</span>' : ''}</div>
+}
+function renderTeisu() {
+  const items = currentInventory.items || [];
+  const list = document.getElementById('teisuList');
+  renderTeisuOrder();
+  if (!items.length) { list.innerHTML = '<div style="font-size:.8rem;color:var(--sub);">品目管理タブでまず品目を登録してください。</div>'; return; }
+  const due = dueItems();
+  list.innerHTML = items.map(it => { const t = teisuOf(it), id = it.itemId, nm = esc(it.itemName);
+    return `<div class="ts-card" data-id="${id}">
+      <div class="ts-name">${nm}<span class="ts-due-slot">${due.includes(it) ? '<span class="ts-due">頼む</span>' : ''}</span></div>
       <div class="ts-row">
         <div class="ts-field"><label>発注点（この数まで減ったら頼む）</label>
-          <input type="number" min="0" step="1" value="${t.ropGuess ? '' : t.rop}" placeholder="目安 ${guessRop(it)}" onchange="setTeisu('${id}','reorderPoint',this.value)">
-          <div class="ts-hint">目安：${guessRop(it)}${u}${t.ropGuess ? '（空なので目安で回しています）<button class="hdr-btn" onclick="useGuess(\'' + id + '\',\'reorderPoint\')">目安を入れる</button>' : ''}</div></div>
+          <input type="number" min="0" step="1" value="${t.ropGuess ? '' : t.rop}" placeholder="目安 ${guessRop(it)}" aria-label="${nm}の発注点" onchange="setTeisu('${id}','reorderPoint',this.value,this)">
+          <div class="ts-hint">${tsHint(it, 'reorderPoint')}</div></div>
         <div class="ts-field"><label>定数（置いておく数）</label>
-          <input type="number" min="0" step="1" value="${t.parGuess ? '' : t.par}" placeholder="目安 ${guessPar(it)}" onchange="setTeisu('${id}','parLevel',this.value)">
-          <div class="ts-hint">目安：${guessPar(it)}${u}${t.parGuess ? '（空なので目安で回しています）<button class="hdr-btn" onclick="useGuess(\'' + id + '\',\'parLevel\')">目安を入れる</button>' : ''}</div></div>
+          <input type="number" min="0" step="1" value="${t.parGuess ? '' : t.par}" placeholder="目安 ${guessPar(it)}" aria-label="${nm}の定数" onchange="setTeisu('${id}','parLevel',this.value,this)">
+          <div class="ts-hint">${tsHint(it, 'parLevel')}</div></div>
         <div class="ts-field"><label>今ある数（数える）</label>
-          <input type="number" min="0" step="1" value="${t.onHand ?? ''}" placeholder="数えて入れる" onchange="setTeisu('${id}','onHand',this.value)">
-          <div class="ts-hint">${it.countedAt ? '数えた日時：' + fmtDateTime(it.countedAt) : 'まだ数えていません'}</div></div>
+          <input type="number" min="0" step="1" value="${t.onHand ?? ''}" placeholder="数えて入れる" aria-label="${nm}の今ある数" onchange="setTeisu('${id}','onHand',this.value,this)">
+          <div class="ts-hint">${tsHint(it, 'onHand')}</div></div>
       </div></div>`; }).join('');
 }
+
 function printOrderSheet() {
   const due = dueItems();
   if (!due.length) { alert('頼む物はありません。'); return; }
