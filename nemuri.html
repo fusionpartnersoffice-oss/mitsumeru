@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>眠る前の音</title>
-<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-11 23:16（開発・`date`実測）
+<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-11 23:19（開発・`date`実測）
      柴山さん専用の非公開ページ（GitHub Pages の nemuri.html も同じ中身）。音はページの中で作る（Web Audio）。外へ送らない・外から読み込まない -->
 <style>
   :root { --bg:#12151b; --card:#1c2029; --line:#2e3442; --text:#e6e8ee; --sub:#9aa3b5; --accent:#7f9cd6; --warm:#e8c27a; }
@@ -46,6 +46,7 @@
   #nightpanel.on { display:block; }
   #nightpanel p { color:#6b7280; font-size:14px; margin:0 0 10px; }
   #nightpanel button { display:block; width:100%; min-height:56px; font-size:16px; border:1px solid #3a3f4a; border-radius:14px; background:rgba(0,0,0,.3); color:#8b93a3; margin-top:8px; }
+  #nightpanel button[hidden] { display:none; }
   #nightwarn { color:#b89a5c; font-size:13px; overflow-wrap:anywhere; }
   #nightwarn a { color:#b89a5c; }
   #woke { display:none; width:100%; max-width:420px; min-height:96px; font-size:26px; font-weight:600; border:0; border-radius:20px; background:rgba(60,45,20,.85); color:#fff3df; margin-top:12px; }
@@ -111,6 +112,7 @@
         <button type="button" data-v="0">使わない</button>
       </div>
       <p class="note" id="lightplan"></p>
+      <p class="note">起きる時刻の音は、上の「音量」のつまみとは別です。夜の音を小さくしていても、朝の音は起きられる大きさ（このページの上限）まで少しずつ上がります。鳴らしたくない時は「起きる時刻の音」を「使わない」にしてください。起きる時刻に眠る前の音がまだ鳴っていたら、そこで止めます。</p>
       <p class="note">「鳴らす」を押すと、音がタイマーで止まった後も画面を真っ黒にして朝まで待ちます。音を使わない夜は、下のボタンで朝の光だけ始められます。</p>
       <button class="lightonly" type="button" id="lightonly">朝の光だけ始める</button>
     </div>
@@ -390,7 +392,8 @@ function showFallback(why) {
   if (!ON_PAGES) { const a = document.createElement('a'); a.href = PAGES_URL; a.textContent = PAGES_URL; a.target = '_blank'; a.rel = 'noopener'; t.appendChild(a); }
   box.hidden = false;
   document.getElementById('nightwarn').innerHTML = '';
-  document.getElementById('nightwarn').appendChild(t.cloneNode(true));
+  const cl = t.cloneNode(true); cl.removeAttribute('id');   // 同じ id を2つにしない
+  document.getElementById('nightwarn').appendChild(cl);
 }
 
 async function takeWake(why) {
@@ -399,6 +402,8 @@ async function takeWake(why) {
     const w = await navigator.wakeLock.request('screen');
     wake = w;
     log(`Wake Lock：取れた（${why}）`);
+    const fb = document.getElementById('fallback');
+    if (!fb.hidden) { fb.hidden = true; document.getElementById('nightwarn').textContent = ''; log('Wake Lock が取れたので、逃げ道の案内を消した'); }
     w.addEventListener('release', () => {
       if (w.byStop) log('Wake Lock：止めたので外した');
       else log(`Wake Lock：外れた（その時の画面：${document.visibilityState === 'hidden' ? '見えていない＝画面を消した・タブが裏' : '見えている'}）`);
@@ -473,6 +478,7 @@ function lightUpdate() {
   const p = Math.min(1, (now - riseAt) / (wakeAt - riseAt));
   night.style.background = mix(p);
   document.getElementById('woke').classList.add('on');
+  if (chimeOn && playing && now >= wakeAt - 500) { stop(); log('起きる時刻の音が始まるので、眠る前の音を止めた（重ねないため）'); }
   if (now >= wakeAt && chimeOn && !chimeLogged) { chimeLogged = true; log(`起きる時刻・音の時刻（予約どおりなら今鳴り始める）。音の状態：${ctx.state}`); }
   if (now >= wakeAt + CHIME_MAX_MIN * SEC_PER_MIN * 1000 && chimeOn && !chimeEndLogged) { chimeEndLogged = true; dropChime(); log(`音を自動で止めた（${CHIME_MAX_MIN}分）`); }
   infoText();
