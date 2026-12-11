@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>眠る前の音</title>
-<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-11 23:14（開発・`date`実測）
+<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-11 23:16（開発・`date`実測）
      柴山さん専用の非公開ページ（GitHub Pages の nemuri.html も同じ中身）。音はページの中で作る（Web Audio）。外へ送らない・外から読み込まない -->
 <style>
   :root { --bg:#12151b; --card:#1c2029; --line:#2e3442; --text:#e6e8ee; --sub:#9aa3b5; --accent:#7f9cd6; --warm:#e8c27a; }
@@ -66,9 +66,9 @@
       <button type="button" data-s="pink" class="on">ピンクノイズ</button>
       <button type="button" data-s="brown">ブラウンノイズ</button>
       <button type="button" data-s="rain">雨音ふう</button>
-      <button type="button" data-s="chord" class="wide">やわらかい和音</button>
+      <button type="button" data-s="chord" class="wide">やわらかい和音（528Hz）</button>
     </div>
-    <p class="note">ホワイトは「サー」と高め、ピンク・ブラウンの順に低く柔らかくなります。雨音ふうは、ノイズから作った音です。やわらかい和音は、低めの和音がゆっくり移り変わる音です（拍や旋律はありません）。</p>
+    <p class="note">ホワイトは「サー」と高め、ピンク・ブラウンの順に低く柔らかくなります。雨音ふうは、ノイズから作った音です。やわらかい和音（528Hz）は、528Hz の音を小さく鳴らし続け、まわりの低めの和音がゆっくり移り変わる音です（拍や旋律はありません）。</p>
   </section>
 
   <section class="card">
@@ -194,17 +194,19 @@ function makeBuffer(kind) {
   return buf;
 }
 
-// board#665：やわらかい和音。4つの和音を20秒ずつ、6秒かけて次へ移す（80秒で1周してくり返す）。
+// board#665：やわらかい和音（528Hz）。528Hz とその1オクターブ下の264Hz を小さく鳴らし続け（芯の音）、
+// まわりの4つの和音を20秒ずつ、6秒かけて次へ移す（80秒で1周してくり返す）。和音は264Hz を基にした整数比でそろえ、528Hz とぶつからない。
 // 音は全部この中で作る。全ての周波数・ゆれを80秒でちょうど割り切れる値に丸め、くり返しのつなぎ目で音が切れないようにする。
 // 低い音は細かく刻まなくてよいので、22050回/秒で作る（端末の重さを抑える）
 function makeChord() {
   const L = 80, seg = 20, xf = 6, sr = 22050, n = sr * L, buf = ctx.createBuffer(2, n, sr);
   const chords = [
-    [65.41, 130.81, 164.81, 196.00, 246.94],   // C
-    [55.00, 110.00, 130.81, 164.81, 196.00],   // Am
-    [43.65, 87.31, 110.00, 130.81, 164.81],    // F
-    [49.00, 98.00, 123.47, 146.83, 220.00],    // G
+    [66, 132, 165, 198, 247.5],         // C（264Hz の下）
+    [55, 110, 132, 165, 198],           // Am
+    [44, 88, 110, 132, 165],            // F
+    [49.5, 99, 123.75, 148.5, 220],     // G
   ];
+  const CORE = [[264, 0.35], [528, 0.25]];   // 芯の音：ずっと鳴らす（周波数・大きさ）
   const q = f => Math.round(f * L) / L;   // 80秒で割り切れる周波数へ
   const TAU = 2 * Math.PI;
   // 和音 i の重み：前後6秒で sin² / cos² で入れ替わる（重みの和はいつも1）
@@ -227,10 +229,11 @@ function makeChord() {
       wob: q(0.025 + 0.0125 * ((i + j) % 3)),      // ゆっくりの音量のゆれ（40〜20秒で1回）
       ph: (i * 5 + j) * 0.7 + ch,
     })));
+    CORE.forEach(([f, a], j) => vs.push({ i: 4, f: q(f), amp: a, wob: q(0.025 + 0.0125 * j), ph: 1.3 * j + ch }));   // 芯の音は左右でずらさない（528Hz のまま）
     const m = vs.length, ci = new Int8Array(m), amp = new Float64Array(m), sn = new Float64Array(m), cs = new Float64Array(m), ds = new Float64Array(m), dc = new Float64Array(m), gain = new Float64Array(m);
     vs.forEach((o, x) => { ci[x] = o.i; amp[x] = o.amp; const st = TAU * o.f / sr; ds[x] = Math.sin(st); dc[x] = Math.cos(st); });
     for (let k0 = 0; k0 < n; k0 += BLOCK) {
-      const t = k0 / sr, w = [weight(0, t), weight(1, t), weight(2, t), weight(3, t)];
+      const t = k0 / sr, w = [weight(0, t), weight(1, t), weight(2, t), weight(3, t), 1];   // 5つ目＝芯の音はいつも1
       for (let x = 0; x < m; x++) {
         const o = vs[x], a = TAU * o.f * t;
         sn[x] = Math.sin(a); cs[x] = Math.cos(a);   // ブロックの頭で正しい値に戻す
@@ -260,6 +263,9 @@ function volValue() { return Math.min(MAX_GAIN, Number(document.getElementById('
 
 function ensureCtx() {
   if (!ctx) {
+    // iPhone の消音スイッチが入っていても、このページの音は鳴らす側にする（使える端末だけ）
+    if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch (e) {} }
+    log(`audioSession：${navigator.audioSession ? `ある・type ${navigator.audioSession.type}` : '無い'}`);
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     vol = ctx.createGain(); fade = ctx.createGain();
     fade.connect(vol); vol.connect(ctx.destination);
