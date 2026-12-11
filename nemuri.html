@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>眠る前の音</title>
-<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-11 23:19（開発・`date`実測）
+<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-12 08:52（開発・`date`実測）
      柴山さん専用の非公開ページ（GitHub Pages の nemuri.html も同じ中身）。音はページの中で作る（Web Audio）。外へ送らない・外から読み込まない -->
 <style>
   :root { --bg:#12151b; --card:#1c2029; --line:#2e3442; --text:#e6e8ee; --sub:#9aa3b5; --accent:#7f9cd6; --warm:#e8c27a; }
@@ -47,6 +47,8 @@
   #nightpanel p { color:#6b7280; font-size:14px; margin:0 0 10px; }
   #nightpanel button { display:block; width:100%; min-height:56px; font-size:16px; border:1px solid #3a3f4a; border-radius:14px; background:rgba(0,0,0,.3); color:#8b93a3; margin-top:8px; }
   #nightpanel button[hidden] { display:none; }
+  #nightbatt { color:#b89a5c; font-size:13px; }
+  #nightbatt:empty { display:none; }
   #nightwarn { color:#b89a5c; font-size:13px; overflow-wrap:anywhere; }
   #nightwarn a { color:#b89a5c; }
   #woke { display:none; width:100%; max-width:420px; min-height:96px; font-size:26px; font-weight:600; border:0; border-radius:20px; background:rgba(60,45,20,.85); color:#fff3df; margin-top:12px; }
@@ -140,6 +142,7 @@
 <div id="night">
   <div id="nightpanel">
     <p id="nightinfo"></p>
+    <p id="nightbatt"></p>
     <p id="nightwarn"></p>
     <button type="button" id="nightsound">音を止める</button>
     <button type="button" id="nightquit">朝の光をやめる</button>
@@ -442,12 +445,42 @@ function scheduleChime() {
 }
 function dropChime() { if (alarm) { alarm.disconnect(); alarm = null; } }
 
+// 電池の残り（getBattery がある端末だけ）。記録に出し、20％を切ったら夜の黒の操作の所に小さく出す。音は鳴らさない
+let batt = null, battTried = null, battWhy = '', battStep = null, battNgLogged = false, wakeLogged = false;
+function battInit() {
+  if (!battTried) battTried = (async () => {
+    if (!navigator.getBattery) { battWhy = 'getBattery が無い'; return; }
+    try {
+      batt = await navigator.getBattery();
+      battStep = Math.floor(batt.level * 10);
+      batt.addEventListener('levelchange', () => {
+        const st = Math.floor(batt.level * 10);
+        if (st !== battStep) { battStep = st; if (armed) battLog('10％の区切りをまたいだ'); }
+        battWarn();
+      });
+      batt.addEventListener('chargingchange', () => { if (armed) battLog('充電が変わった'); });
+    } catch (e) { batt = null; battWhy = `${e.name} ${e.message}`; }
+  })();
+  return battTried;
+}
+async function battLog(when) {
+  await battInit();
+  if (batt) log(`電池：${Math.round(batt.level * 100)}％（${batt.charging ? '充電している' : '充電していない'}）・${when}`);
+  else if (!battNgLogged) { battNgLogged = true; log(`電池：取れない（${battWhy}）`); }
+  battWarn();
+}
+function battWarn() {
+  const low = batt && batt.level < 0.2;
+  document.getElementById('nightbatt').textContent = low ? `電池が少なくなっています（${Math.round(batt.level * 100)}％）` : '';
+}
+
 async function arm(why) {
   if (armed) return;
   ensureCtx();
-  armed = true; riseLogged = false; chimeLogged = false; chimeEndLogged = false;
+  armed = true; riseLogged = false; chimeLogged = false; chimeEndLogged = false; wakeLogged = false;
   wakeAt = nextWakeAt(); riseAt = wakeAt - riseMin * SEC_PER_MIN * 1000;
   log(`朝の光を始めた（${why}）。起きる時刻 ${hms(wakeAt)}・明るくなり始め ${hms(riseAt)}。音の状態：${ctx.state}`);
+  battLog('朝の光を始めた時');
   if (chimeOn) scheduleChime();
   night.style.background = '#000'; night.classList.add('on');
   document.getElementById('woke').classList.remove('on');
@@ -461,6 +494,7 @@ function disarm(msg) {
   dropChime(); dropWake(); if (playing) stop();
   night.classList.remove('on'); panel.classList.remove('on');
   log(msg);
+  battLog(msg.startsWith('起きた') ? '起きた時' : 'やめた時');
   document.getElementById('logbox').open = true;
 }
 
@@ -471,7 +505,7 @@ function lightUpdate() {
   const now = Date.now();
   if (now < riseAt) { night.style.background = '#000'; infoText(); return; }
   if (!riseLogged) {
-    riseLogged = true; log(`明るくなり始めた。音の状態：${ctx.state}`);
+    riseLogged = true; log(`明るくなり始めた。音の状態：${ctx.state}`); battLog('明るくなり始めた時');
     // 何時間も先の予約は、端末が音の時計を止める・ずらすと鳴らない。明るくなり始めた時に音を起こし、その時の時計で予約を取り直す
     if (chimeOn && now < wakeAt) ctx.resume().then(() => { if (!armed) return; dropChime(); scheduleChime(); log(`明るくなり始めた時に音の予約を取り直した。音の状態：${ctx.state}`); });
   }
@@ -479,6 +513,7 @@ function lightUpdate() {
   night.style.background = mix(p);
   document.getElementById('woke').classList.add('on');
   if (chimeOn && playing && now >= wakeAt - 500) { stop(); log('起きる時刻の音が始まるので、眠る前の音を止めた（重ねないため）'); }
+  if (now >= wakeAt && !wakeLogged) { wakeLogged = true; battLog('起きる時刻'); }
   if (now >= wakeAt && chimeOn && !chimeLogged) { chimeLogged = true; log(`起きる時刻・音の時刻（予約どおりなら今鳴り始める）。音の状態：${ctx.state}`); }
   if (now >= wakeAt + CHIME_MAX_MIN * SEC_PER_MIN * 1000 && chimeOn && !chimeEndLogged) { chimeEndLogged = true; dropChime(); log(`音を自動で止めた（${CHIME_MAX_MIN}分）`); }
   infoText();
