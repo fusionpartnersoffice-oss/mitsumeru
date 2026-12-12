@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>眠る前の音</title>
-<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-12 11:38（開発・`date`実測）
+<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-12 11:46（開発・`date`実測）
      柴山さん専用の非公開ページ（GitHub Pages の nemuri.html も同じ中身）。音はページの中で作る（Web Audio）。外へ送らない・外から読み込まない -->
 <style>
   :root { --bg:#12151b; --card:#1c2029; --line:#2e3442; --text:#e6e8ee; --sub:#9aa3b5; --accent:#7f9cd6; --warm:#e8c27a; }
@@ -102,6 +102,7 @@
       <button type="button" data-v="1">使う</button>
       <button type="button" data-v="0" class="on">使わない</button>
     </div>
+    <p class="note skipnote" id="skipnote" hidden></p>
     <div id="lightopts">
       <div class="row"><label for="waketime">起きる時刻</label><input type="time" id="waketime" value="06:00"></div>
       <div class="row"><label>明るくなる時間</label></div>
@@ -144,6 +145,7 @@
 <div id="night">
   <div id="nightpanel">
     <p id="nightinfo"></p>
+    <p class="skipnote" id="nightskip" hidden></p>
     <p id="nightbatt"></p>
     <p id="nightwarn"></p>
     <button type="button" id="nightsound">音を止める</button>
@@ -434,7 +436,20 @@ const store = {
   },
 };
 
-function saveSettings() { settingsTouched = true; store.saveSettings(); }
+// 当てなかった前の設定を、画面の見える所（夜の黒の操作の所・朝の光の欄）に1行出す。中身は届いた設定から作る
+const SOUND_NAMES = { white: 'ホワイトノイズ', pink: 'ピンクノイズ', brown: 'ブラウンノイズ', rain: '雨音ふう', chord: 'やわらかい和音（528Hz）' };
+function showSkipped(o) {
+  const parts = [];
+  if (o.lightOn && /^\d\d:\d\d$/.test(o.wakeHHMM || '')) parts.push(`起きる時刻 ${o.wakeHHMM}`);
+  if (SOUND_NAMES[o.sound]) parts.push(SOUND_NAMES[o.sound]);
+  if ([15, 30, 60, 90].includes(o.minutes)) parts.push(`${o.minutes}分`);
+  parts.push(o.lightOn ? '朝の光 使う' : '朝の光 使わない');
+  if (o.lightOn) parts.push(o.chimeOn !== false ? '起きる時刻の音 使う' : '起きる時刻の音 使わない');
+  const text = `前に覚えた設定（${parts.join('・')}）は、今夜は使っていません。次に開いた時に戻ります`;
+  for (const id of ['nightskip', 'skipnote']) { const el = document.getElementById(id); el.textContent = text; el.hidden = false; }
+}
+function hideSkipped() { for (const id of ['nightskip', 'skipnote']) document.getElementById(id).hidden = true; }
+function saveSettings() { settingsTouched = true; hideSkipped(); store.saveSettings(); }   // さわったら今の設定を残すので、「次に開いた時に戻ります」の行は消す
 function applySettings(o) {
   if (['white', 'pink', 'brown', 'rain', 'chord'].includes(o.sound)) sound = o.sound;
   if (o.vol !== undefined && Number(o.vol) >= 0 && Number(o.vol) <= 100) { document.getElementById('vol').value = o.vol; document.getElementById('volout').textContent = o.vol; }
@@ -669,9 +684,11 @@ async function decideStore() {
   try {
     const o = await store.loadSettings();
     if (playing || armed) {
-      // 鳴らした後・朝の光を始めた後に届いた設定は当てない（今夜の動きを変えない）。今の設定を残して、次に開いた時に今夜の設定が戻るようにする
-      if (o) log('届いた設定は、鳴らした後なので当てなかった');
-      store.saveSettings();
+      // 鳴らした後・朝の光を始めた後に届いた設定は当てない（今夜の動きを変えない）。
+      // 今の設定を残すのは、さわった時だけ（さわっていなければ、前に残した設定はそのまま。次に開いた時に戻る）
+      if (o) log('届いた設定は、始めた後なので当てなかった');
+      if (settingsTouched) store.saveSettings();
+      else if (o) showSkipped(o);
     }
     else if (settingsTouched) store.saveSettings();     // 待つ間に変えた設定を残す
     else if (o) { applySettings(o); paintSettings(); }
