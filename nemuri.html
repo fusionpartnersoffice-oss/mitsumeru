@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>眠る前の音</title>
-<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-12 11:46（開発・`date`実測）
+<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-13 07:21（開発・`date`実測）
      柴山さん専用の非公開ページ（GitHub Pages の nemuri.html も同じ中身）。音はページの中で作る（Web Audio）。外へ送らない・外から読み込まない -->
 <style>
   :root { --bg:#12151b; --card:#1c2029; --line:#2e3442; --text:#e6e8ee; --sub:#9aa3b5; --accent:#7f9cd6; --warm:#e8c27a; }
@@ -54,6 +54,13 @@
   #nightwarn a { color:#b89a5c; }
   #woke { display:none; width:100%; max-width:420px; min-height:96px; font-size:26px; font-weight:600; border:0; border-radius:20px; background:rgba(60,45,20,.85); color:#fff3df; margin-top:12px; }
   #woke.on { display:block; }
+  #woke, #lightstop { position:relative; overflow:hidden; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action:none; }
+  #woke span { position:relative; pointer-events:none; }
+  #woke small { display:block; font-size:14px; font-weight:400; opacity:.8; }
+  #woke #wokefill { position:absolute; left:0; top:0; bottom:0; width:0; background:rgba(255,243,223,.3); }
+  #woke.hold #wokefill { width:100%; transition:width 2s linear; }
+  #lightstop { display:none; width:100%; max-width:420px; min-height:72px; font-size:20px; border:1px solid rgba(255,243,223,.35); border-radius:20px; background:rgba(0,0,0,.25); color:#fff3df; margin-top:12px; }
+  #lightstop.on { display:block; }
 </style>
 </head>
 <body>
@@ -151,7 +158,8 @@
     <button type="button" id="nightsound">音を止める</button>
     <button type="button" id="nightquit">朝の光をやめる</button>
   </div>
-  <button type="button" id="woke">起きた</button>
+  <button type="button" id="lightstop">光を止める</button>
+  <button type="button" id="woke"><span id="wokefill"></span><span id="woketext">起きた（音を止める）</span><small>2秒ほど押し続けると止まります</small></button>
 </div>
 
 <script>
@@ -357,6 +365,8 @@ let TEST_WAKE_AT = 0;           // 確かめの時だけ使う（起きる時刻
 let lightOn = false, wakeHHMM = '06:00', riseMin = 30, chimeOn = true;
 let armed = false, wakeAt = 0, riseAt = 0, wake = null, lightTick = null, panelTimer = null;
 let riseLogged = false, chimeLogged = false, chimeEndLogged = false, alarm = null;
+let lightOff = false, holdTimer = null;   // 光を止めたか（起きる時刻の音の予約は残す）・「起きた」を押し続けている間の時計
+const HOLD_MS = 2000;                     // 「起きた」はこの長さ押し続けた時だけ止まる（半分寝たまま短く押しても止まらない）
 const logEl = document.getElementById('log');
 const night = document.getElementById('night'), panel = document.getElementById('nightpanel');
 
@@ -561,7 +571,7 @@ function battWarn() {
 async function arm(why) {
   if (armed) return;
   ensureCtx();
-  armed = true; riseLogged = false; chimeLogged = false; chimeEndLogged = false; wakeLogged = false;
+  armed = true; riseLogged = false; chimeLogged = false; chimeEndLogged = false; wakeLogged = false; lightOff = false;
   { const d = new Date(), z = n => String(n).padStart(2, '0');
     // 今夜の記録は、開いた時の行（端末の印・Wake Lock の有無など）から始める。前の夜の行は入れない。同じ分に始め直しても別の夜になるよう秒まで付ける
     night_ = { id: `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}-${MARK}`, startedAt: d.getTime(), lines: openInfo.slice() };
@@ -572,6 +582,7 @@ async function arm(why) {
   if (chimeOn) scheduleChime();
   night.style.background = '#000'; night.classList.add('on');
   document.getElementById('woke').classList.remove('on');
+  document.getElementById('lightstop').classList.remove('on');
   showPanel();
   lightTick = setInterval(lightUpdate, 250);
   await takeWake('始めた時');
@@ -598,8 +609,12 @@ function lightUpdate() {
     if (chimeOn && now < wakeAt) ctx.resume().then(() => { if (!armed) return; dropChime(); scheduleChime(); log(`明るくなり始めた時に音の予約を取り直した。音の状態：${ctx.state}`); });
   }
   const p = Math.min(1, (now - riseAt) / (wakeAt - riseAt));
-  night.style.background = mix(p);
-  document.getElementById('woke').classList.add('on');
+  night.style.background = lightOff ? '#000' : mix(p);
+  // 起きる時刻より前は「光を止める」だけ。起きる時刻を過ぎてから「起きた」（押し続けた時だけ止まる）
+  const due = now >= wakeAt;
+  document.getElementById('lightstop').classList.toggle('on', !due && !lightOff);
+  document.getElementById('woketext').textContent = chimeOn ? '起きた（音を止める）' : '起きた';
+  document.getElementById('woke').classList.toggle('on', due);
   if (chimeOn && playing && now >= wakeAt - 500) { stop(); log('起きる時刻の音が始まるので、眠る前の音を止めた（重ねないため）'); }
   if (now >= wakeAt && !wakeLogged) { wakeLogged = true; battLog('起きる時刻'); }
   if (now >= wakeAt && chimeOn && !chimeLogged) { chimeLogged = true; log(`起きる時刻・音の時刻（予約どおりなら今鳴り始める）。音の状態：${ctx.state}`); }
@@ -649,7 +664,24 @@ document.getElementById('lightonly').addEventListener('click', () => arm('朝の
 night.addEventListener('click', e => { if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') showPanel(); });
 document.getElementById('nightsound').addEventListener('click', () => { stop(); log('眠る前の音を止めた'); showPanel(); });
 document.getElementById('nightquit').addEventListener('click', () => disarm('朝の光をやめた'));
-document.getElementById('woke').addEventListener('click', () => disarm('起きた（止めた）'));
+document.getElementById('lightstop').addEventListener('click', () => {
+  if (!armed || lightOff) return;
+  lightOff = true; night.style.background = '#000';
+  document.getElementById('lightstop').classList.remove('on');
+  log(chimeOn ? '光を止めた（音の予約は残した）' : '光を止めた（起きる時刻の音は使っていない）');
+});
+const woke = document.getElementById('woke');
+function holdStart() {
+  if (holdTimer || !armed || !woke.classList.contains('on')) return;   // 起きる時刻より前（出ていない時）は押しても止まらない
+  woke.classList.add('hold');
+  holdTimer = setTimeout(() => { holdTimer = null; woke.classList.remove('hold'); disarm('起きた（止めた）'); }, HOLD_MS);
+}
+function holdEnd() { if (!holdTimer) return; clearTimeout(holdTimer); holdTimer = null; woke.classList.remove('hold'); }
+woke.addEventListener('pointerdown', e => { e.preventDefault(); holdStart(); });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => woke.addEventListener(t, holdEnd));
+woke.addEventListener('contextmenu', e => e.preventDefault());
+woke.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); holdStart(); } });
+woke.addEventListener('keyup', holdEnd);
 document.addEventListener('visibilitychange', () => {
   if (!armed) return;
   log(`画面が${document.visibilityState === 'visible' ? '見えるようになった' : '見えなくなった（画面を消した・タブが裏）'}`);
