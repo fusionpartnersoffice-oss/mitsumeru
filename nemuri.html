@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>眠る前の音</title>
-<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-12 08:52（開発・`date`実測）
+<!-- 状態：草案 ／ 案件：board#662・#665 ／ 最終更新：2026-12-12 11:29（開発・`date`実測）
      柴山さん専用の非公開ページ（GitHub Pages の nemuri.html も同じ中身）。音はページの中で作る（Web Audio）。外へ送らない・外から読み込まない -->
 <style>
   :root { --bg:#12151b; --card:#1c2029; --line:#2e3442; --text:#e6e8ee; --sub:#9aa3b5; --accent:#7f9cd6; --warm:#e8c27a; }
@@ -38,7 +38,8 @@
   .warn p { margin:0; font-size:14px; }
   .warn a { color:var(--warm); overflow-wrap:anywhere; }
   details summary { cursor:pointer; color:var(--sub); font-size:15px; min-height:44px; display:flex; align-items:center; }
-  #log { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 0; }
+  #pastlogs h3 { font-size:13px; font-weight:600; color:var(--sub); margin:14px 0 0; }
+  #pastlogs pre, #log { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 0; }
   /* 夜の全面の黒・朝の光 */
   #night { position:fixed; inset:0; z-index:10; background:#000; display:none; flex-direction:column; justify-content:flex-end; align-items:center; padding:24px 16px 32px; }
   #night.on { display:flex; }
@@ -135,6 +136,7 @@
     <details id="logbox">
       <summary>記録（見たまま・画面を写して送れます）</summary>
       <pre id="log"></pre>
+      <div id="pastlogs"></div>
     </details>
   </section>
 </main>
@@ -357,16 +359,83 @@ const logEl = document.getElementById('log');
 const night = document.getElementById('night'), panel = document.getElementById('nightpanel');
 
 function hms(t) { const d = new Date(t); return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':'); }
-function log(s) { logEl.textContent += `${hms(Date.now())}  ${s}\n`; }
+function log(s) { const line = `${hms(Date.now())}  ${s}`; logEl.textContent += line + '\n'; if (night_) { night_.lines.push(line); store.saveNight(); } else openInfo.push(line); }
 
-// 覚えておく（この端末だけ）
-const SAVE_KEY = 'nemuri_settings_v1';
-function saveSettings() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ sound, vol: document.getElementById('vol').value, minutes, lightOn, wakeHHMM, riseMin, chimeOn })); } catch (e) {}
+// ═══ 覚えておく・記録を残す（board#665）═══
+// claude.ai の非公開ページでは、claude.ai 側の置き場（db）に残す。db が無い所（GitHub Pages 版など）では、この端末（localStorage）に残す。
+// 音・光の動きは、残すのを待たない（残すのは後ろで行う）。
+const SAVE_KEY = 'nemuri_settings_v1', NIGHTS_KEY = 'nemuri_nights_v1';
+// 端末の印：userAgent から数字を除いて短い印にする（ブラウザの版が上がっても変わらないように）
+function deviceKind() {
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android スマホ' : 'Android タブレット';
+  if (/Windows/.test(ua)) return 'Windows';
+  if (/Macintosh/.test(ua)) return 'Mac';
+  return 'その他';
 }
-function loadSettings() {
-  let o = null; try { o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
-  if (!o) return;
+function deviceMark() {
+  const src = navigator.userAgent.replace(/[\d._]+/g, '');
+  let h = 2166136261;
+  for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+const MARK = deviceMark(), KIND = deviceKind();
+let lsOk = false, lsWhy = '';
+try { localStorage.setItem('nemuri_test', '1'); localStorage.removeItem('nemuri_test'); lsOk = true; } catch (e) { lsWhy = `${e.name}`; }
+let night_ = null;            // 今夜の記録 { id, startedAt, lines }
+const openInfo = [];          // 開いてから初めて朝の光を始めるまでの行（端末の印・Wake Lock の有無など）。毎夜の記録の頭に入れる
+let settingsTouched = false;  // 置き場が分かる前に設定を変えたか
+function currentSettings() { return { sound, vol: document.getElementById('vol').value, minutes, lightOn, wakeHHMM, riseMin, chimeOn }; }
+
+// 残し先：最初は「まだ分からない」。分かったら db か localStorage に決まる。決まるまでの書き込みは、決まった時にまとめて行う
+const store = {
+  kind: 'pending', db: null, failNoted: false, nightBusy: false, nightAgain: false, setBusy: false, setAgain: false,
+  noteFail(e) { if (!this.failNoted) { this.failNoted = true; log(`残せなかった（${(e && (e.code || e.name)) || '理由不明'}${e && e.message ? ' ' + e.message : ''}）`); } },
+  async saveSettings() {
+    if (this.kind === 'pending') return;
+    if (this.kind === 'local') { if (lsOk) try { localStorage.setItem(SAVE_KEY, JSON.stringify(currentSettings())); } catch (e) {} return; }
+    if (this.setBusy) { this.setAgain = true; return; }   // 1つの文書へは1つずつ
+    this.setBusy = true;
+    try { await this.db.doc(`nemuri/settings/devices/${MARK}`).set({ ...currentSettings(), mark: MARK, kind: KIND, savedAt: Date.now() }); this.failNoted = false; }
+    catch (e) { this.noteFail(e); }
+    this.setBusy = false;
+    if (this.setAgain) { this.setAgain = false; this.saveSettings(); }
+  },
+  async saveNight() {
+    if (this.kind === 'pending' || !night_) return;
+    if (this.kind === 'local') {
+      if (!lsOk) return;
+      try {
+        const all = JSON.parse(localStorage.getItem(NIGHTS_KEY) || '[]').filter(n => n.id !== night_.id);
+        all.unshift({ id: night_.id, startedAt: night_.startedAt, lines: night_.lines });
+        localStorage.setItem(NIGHTS_KEY, JSON.stringify(all.slice(0, 4)));
+      } catch (e) {}
+      return;
+    }
+    if (this.nightBusy) { this.nightAgain = true; return; }
+    this.nightBusy = true;
+    const n = night_;
+    try { await this.db.doc(`nemuri/logs/nights/${n.id}`).set({ mark: MARK, kind: KIND, startedAt: n.startedAt, lines: n.lines.slice() }); this.failNoted = false; }
+    catch (e) { this.noteFail(e); }
+    this.nightBusy = false;
+    if (this.nightAgain) { this.nightAgain = false; this.saveNight(); }
+  },
+  async loadSettings() {
+    if (this.kind === 'local') { let o = null; if (lsOk) try { o = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {} return o; }
+    const snap = await this.db.doc(`nemuri/settings/devices/${MARK}`).get();
+    return snap.exists ? { ...snap.data() } : null;
+  },
+  async pastNights() {
+    if (this.kind === 'local') { let a = []; if (lsOk) try { a = JSON.parse(localStorage.getItem(NIGHTS_KEY) || '[]'); } catch (e) {} return a; }
+    const q = await this.db.collection('nemuri/logs/nights').where('mark', '==', MARK).orderBy('startedAt', 'desc').limit(4).get();
+    return q.docs.map(d => ({ id: d.id, ...d.data() }));
+  },
+};
+
+function saveSettings() { settingsTouched = true; store.saveSettings(); }
+function applySettings(o) {
   if (['white', 'pink', 'brown', 'rain', 'chord'].includes(o.sound)) sound = o.sound;
   if (o.vol !== undefined && Number(o.vol) >= 0 && Number(o.vol) <= 100) { document.getElementById('vol').value = o.vol; document.getElementById('volout').textContent = o.vol; }
   if ([15, 30, 60, 90].includes(o.minutes)) minutes = o.minutes;
@@ -478,6 +547,10 @@ async function arm(why) {
   if (armed) return;
   ensureCtx();
   armed = true; riseLogged = false; chimeLogged = false; chimeEndLogged = false; wakeLogged = false;
+  { const d = new Date(), z = n => String(n).padStart(2, '0');
+    // 今夜の記録は、開いた時の行（端末の印・Wake Lock の有無など）から始める。前の夜の行は入れない。同じ分に始め直しても別の夜になるよう秒まで付ける
+    night_ = { id: `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}-${MARK}`, startedAt: d.getTime(), lines: openInfo.slice() };
+    store.failNoted = false; }
   wakeAt = nextWakeAt(); riseAt = wakeAt - riseMin * SEC_PER_MIN * 1000;
   log(`朝の光を始めた（${why}）。起きる時刻 ${hms(wakeAt)}・明るくなり始め ${hms(riseAt)}。音の状態：${ctx.state}`);
   battLog('朝の光を始めた時');
@@ -572,9 +645,34 @@ document.addEventListener('visibilitychange', () => {
 log(`画面を消さない仕組み（Wake Lock）：${'wakeLock' in navigator ? 'ある' : '無い'}`);
 log(`このページは枠の中か：${window.self !== window.top ? '枠の中' : '枠の外（そのまま開いている）'}`);
 log(`音の仕組み（Web Audio）：${(window.AudioContext || window.webkitAudioContext) ? 'ある' : '無い'}`);
+log(`端末の印：${MARK}（${KIND}）`);
+log(`localStorage：${lsOk ? '使える' : `使えない（${lsWhy}）`}`);
 if (!('wakeLock' in navigator)) showFallback('Wake Lock が無い');
-loadSettings();
 paintSettings();
+
+function showPast(list) {
+  const box = document.getElementById('pastlogs'); box.textContent = '';
+  list.filter(n => !night_ || n.id !== night_.id).slice(0, 3).forEach(n => {
+    const h = document.createElement('h3'), pre = document.createElement('pre'), d = new Date(n.startedAt);
+    h.textContent = `前の夜：${d.getMonth() + 1}/${d.getDate()} ${hms(n.startedAt).slice(0, 5)} から`;
+    pre.textContent = (Array.isArray(n.lines) ? n.lines : []).map(String).join('\n');
+    box.append(h, pre);
+  });
+}
+async function decideStore() {
+  let db = null;
+  try { if (window.claude && typeof window.claude.use === 'function') db = await window.claude.use('db'); } catch (e) { db = null; }
+  if (db) { store.kind = 'db'; store.db = db; } else store.kind = 'local';
+  log(`記録と設定の残し先：${db ? 'claude.ai（この端末の印ごと）' : (lsOk ? 'この端末（localStorage）' : 'どこにも残せない（localStorage が使えない）')}`);
+  try {
+    const o = await store.loadSettings();
+    if (settingsTouched) store.saveSettings();          // 待つ間に変えた設定を残す
+    else if (o) { applySettings(o); paintSettings(); }
+  } catch (e) { store.noteFail(e); }
+  if (night_) store.saveNight();                        // 待つ間に始めた夜の分
+  try { showPast(await store.pastNights()); } catch (e) { store.noteFail(e); }
+}
+decideStore();
 </script>
 </body>
 </html>
