@@ -583,6 +583,7 @@ async function arm(why) {
   night.style.background = '#000'; night.classList.add('on');
   document.getElementById('woke').classList.remove('on');
   document.getElementById('lightstop').classList.remove('on');
+  document.getElementById('nightquit').hidden = false;   // 明るくなる前は、寝る前に取りやめられるよう出す
   showPanel();
   lightTick = setInterval(lightUpdate, 250);
   await takeWake('始めた時');
@@ -612,6 +613,7 @@ function lightUpdate() {
   night.style.background = lightOff ? '#000' : mix(p);
   // 起きる時刻より前は「光を止める」だけ。起きる時刻を過ぎてから「起きた」（押し続けた時だけ止まる）
   const due = now >= wakeAt;
+  document.getElementById('nightquit').hidden = true;   // 明るくなり始めた後は「朝の光をやめる」を隠す（全部止めるのは長押しの「起きた」だけ）
   document.getElementById('lightstop').classList.toggle('on', !due && !lightOff);
   document.getElementById('woketext').textContent = chimeOn ? '起きた（音を止める）' : '起きた';
   document.getElementById('woke').classList.toggle('on', due);
