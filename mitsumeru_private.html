@@ -4873,8 +4873,11 @@ async function calcMorning() {
   // 2026-09-23是正（設計・柴山さん実害報告）：9/19瑞鳳会入社後も就活文脈のTop3が出続けた事故。
   // 就活ステータス欄が空になったこと（=内定/面接情報が無い）を「就活継続中」と誤読させないため、
   // 就業中フラグが立っている場合は明示的に上書き指示を注入する。
-  const employmentOverrideBlock = formatEmploymentOverrideBlock(morningContext.jobSearchStatus);
-  const isEmployed = !!(morningContext.jobSearchStatus && morningContext.jobSearchStatus.employed);
+  // board#668（2026-12-14・設計発注）：ダッシュボードに「今の注力」の行がある時だけ、勤務の日のTop3の1つ目をそこから作らせる（行が無い日は今まで通り）。
+  // 着任準備の見出しが無くても、「今の注力」の行があれば就業中とみなす（差し戻し・設計 2026-12-14）
+  const hasFocusLine = !!(morningContext.dashboardSections && /今の注力/.test(morningContext.dashboardSections.text || ''));
+  const isEmployed = !!(morningContext.jobSearchStatus && morningContext.jobSearchStatus.employed) || hasFocusLine;
+  const employmentOverrideBlock = formatEmploymentOverrideBlock(isEmployed ? Object.assign({}, morningContext.jobSearchStatus || {}, { employed: true }) : morningContext.jobSearchStatus);
 
   // 2026-10-10是正（設計・柴山さん承認）：「現ケアマネ」「施設長への報告」等、9/21時点の古い前提が
   // 毎朝そのまま注入されていた（ダッシュボードの古い欄の本文を渡していたため・Worker側で停止済み）。
@@ -4882,8 +4885,6 @@ async function calcMorning() {
   // 毎回読み、他のどの情報よりも優先させる。
   const sanchoPremiseBlock = formatSanchoPremiseBlock(morningContext.sanchoPremise);
   const dashboardBlock = formatDashboardBlock(morningContext.dashboardSections, morningContext.sanchoPremise);
-  // board#668（2026-12-14・設計発注）：ダッシュボードに「今の注力」の行がある時だけ、勤務の日のTop3の1つ目をそこから作らせる（行が無い日は今まで通り）
-  const hasFocusLine = !!(morningContext.dashboardSections && /今の注力/.test(morningContext.dashboardSections.text || ''));
   const todayDateBlock = formatTodayDateBlock();
   // 言い方の決まり（2026-11-15・柴山さん承認・設計発注）：11/15朝のコメントが、気持ちの推測
   // （「この感覚——…に変わっている」）、本人が書いていない性格の型での諭し（「LSRPの傾向として…今日はそこで止まる」）、
@@ -5064,7 +5065,7 @@ NotebookLM要約：${notebooklm || 'なし'}
 - 該当事実がない場合は「特になし」と明記。語尾は「です・ます」調
 - 上の「今日の終わり方（消耗・成長・デバッグ結果）」を必ず踏まえ、明日の負荷を調整すること
 - 上記に明記されていない予定・出来事を創作しないこと（「明日の確定アポ」に無いものを勝手に補わない）
-- 利用者さん（施設の利用者）の情報を扱うタスク（利用者の情報・排泄・ケアプラン・カルテ内容の整理、引き継ぎ用のまとめ、聞き取り記録など）を明日の設計・タスクに出さないこと（個人情報保護）
+- ミツメルに利用者さん（施設の利用者）の情報を書く・まとめる・記録する提案はしないこと（NG例：利用者の情報・排泄・ケアプラン・カルテ内容をミツメルに整理する／まとめる／聞き取って記録する、といった提案。個人情報保護のため。ミツメルには利用者の個人情報を入れない運用）。現場で見て覚える・把握する行動は明日の設計・タスクに出してよい（例：利用者の顔と過ごし方を見て覚える）。ただし利用者の名前・病名・個別の情報はミツメルの文に書かないこと
 - 「明日の確定アポ」に面接・見学・通院・休日など柴山さん自身の予定が書かれているときは、その予定の準備（持ち物・場所・時間の確認）以外の追加タスクを出さないこと（追加タスク0件でよい）。曜日や勤務日かどうかは、書かれていない限り推測しないこと
 - 「明日の確定アポ」に「予定の有無は不明」「予定は登録されていない」「入力なし」とあるとき、「明日はアポなしの日」「予定のない日」「休日」と断定しないこと（勤務日の可能性がある。勤務日か休日かは不明と扱い、事実として書けるのは、その欄に書かれている内容だけ）。「カレンダー取得失敗」「カレンダー未連携」のときは、予定がある可能性を残して書くこと
 - 「明日の確定アポ」の【Googleカレンダー】の行は自動取得した予定です。時刻・タイトル・場所を書かれたとおりに使い、書かれていない内容（相手の人柄・手続きの中身・持ち物など）を補わないこと
@@ -5312,6 +5313,10 @@ HP: ${hp}→${endHP} ／ MP: ${mp}→${endMP}
   // 配線漏れの是正（2026-07-28設計発注）：朝と同じダッシュボード面接・物差し情報を夜にも渡す
   const jobSearchStatusRawEvening = await fetchJobSearchStatus(targetDate || localDateStr(new Date()));
   const jobSearchStatusEvening = formatJobSearchStatusText(jobSearchStatusRawEvening);
+  // board#668 差し戻し（2026-12-14・設計）：朝と同じく、代表ダッシュボードに「今の注力」の行があれば就業中とみなす（読むだけ）
+  const dashEvening = await fetchDashboardSections();
+  const hasFocusLineEvening = !!(dashEvening && /今の注力/.test(dashEvening.text || ''));
+  const employedEvening = !!(jobSearchStatusRawEvening && jobSearchStatusRawEvening.employed);
   // 配線漏れの是正（2026-08-13設計発注・FUS-208）：note-publish-watch（サーバー側）が
   // 当日のミツメル日次記録へ「## note公開」節を追記する運用に合わせ、既存のfetchVaultContext
   // （朝と同じ関数・同じ認証トークン経路・新規シークレット不要）を夜にも呼び、当日分のnote公開実績を拾う。
@@ -5324,10 +5329,10 @@ HP: ${hp}→${endHP} ／ MP: ${mp}→${endMP}
     must: _eMust, never: _eNever, ego: _eEgo, enea1: _eEnea1, rc: _eRc, supplement,
     try100, feedback, notebooklm, todayNotePublish,
     jobSearchStatusText: jobSearchStatusEvening,
-    isEmployed: !!(jobSearchStatusRawEvening && jobSearchStatusRawEvening.employed),
-    employmentOverrideText: jobSearchStatusRawEvening && jobSearchStatusRawEvening.employed
+    isEmployed: employedEvening || hasFocusLineEvening,
+    employmentOverrideText: employedEvening
       ? (jobSearchStatusRawEvening.employmentStatus || '今の職場・着任準備欄より就業中と確認')
-      : ''
+      : (hasFocusLineEvening ? '代表ダッシュボードに「今の注力」の行があり、今の職場で就業中と確認' : '')
   });
 
   // ② 確定アポ CSV（確定アポ + AI①）
