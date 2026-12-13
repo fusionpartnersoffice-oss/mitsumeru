@@ -534,7 +534,7 @@ function deleteStandard(id) {
 }
 // ═══ 検索・分類・1日の流れ（board#569・2026-11-19・設計書「響②_運用標準書_検索と1日の流れ_設計書.md」）
 // 分類の言葉はここ1か所だけ（後で変える時はここを直す。保存済みの値が無くなっても消さず「その他（旧：○○）」と出す）
-const STD_TIME_SLOTS = ['朝', '午前', '昼', '午後', '夕', '夜', '随時'];
+const STD_TIME_SLOTS = ['朝', '午前', '昼', '午後', '夕', '夜', '日勤', '夜勤', '随時'];
 const STD_CATEGORIES = ['身体介護', '衛生・感染対策', '医療的ケア', '事務', 'その他'];
 const STD_NONE = '__none__';
 const stdState = { q: '', slot: '', cat: '', view: 'list', open: new Set() };
