@@ -734,7 +734,7 @@ function confirmHire(){
     enn: [],
     task:0, social:0, p:0, m:0,
     transferHistory:[],
-    note:`ミツメルスキャンより採用登録（${new Date().toISOString().slice(0,10)}）`,
+    note:`ミツメルスキャンより採用登録（${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,10)}）`,
   };
   const allStaff=getAllStaff();
   allStaff.push(staffRec);
@@ -761,7 +761,7 @@ function confirmReject(){
   const candidates=getCandidates();
   const c=candidates[idx];
   if(!c) return;
-  const rejectDate=new Date().toISOString().slice(0,10);
+  const rejectDate=new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,10);
   const retentionUntil=plus3y(rejectDate);   // 不採用の日から3年（board#642）
   const bl=getBlacklist();
   bl.unshift({...keepOnly(c, CANDIDATE_KEEP), rejectDate, reason, retentionUntil});   // 点数・型は入れない

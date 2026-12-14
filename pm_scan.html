@@ -447,7 +447,7 @@ function showResults(){
   const corp=document.getElementById('corp').value.trim();
   const office=document.getElementById('office').value.trim();
   const role=document.getElementById('role').value;
-  const date=document.getElementById('diag-date').value||new Date().toISOString().slice(0,10);
+  const date=document.getElementById('diag-date').value||new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,10);
 
   // ヘッダー
   document.getElementById('name-display').textContent=`${name}｜${office}（${role}）`;
@@ -999,7 +999,7 @@ function resetAll(){
   answers={p:new Array(8).fill(0), m:new Array(8).fill(0)};
   lastResult=null;
   ['sei','mei','corp','office'].forEach(id=>document.getElementById(id).value='');
-  document.getElementById('diag-date').value=new Date().toISOString().slice(0,10);
+  document.getElementById('diag-date').value=new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,10);
   goTo(0);
 }
 
@@ -1008,7 +1008,7 @@ function resetAll(){
 // ════════════════════════════════════════════════════
 
 document.addEventListener('DOMContentLoaded',()=>{
-  document.getElementById('diag-date').value=new Date().toISOString().slice(0,10);
+  document.getElementById('diag-date').value=new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,10);
   renderQuestions();
   seedPmDemoDataIfEmpty();
   stripGoneTapm();   // board#643：開いた時に、辞めた人の PM を名簿から外す

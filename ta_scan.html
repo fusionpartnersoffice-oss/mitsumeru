@@ -588,7 +588,7 @@ function showResults() {
   const corp = document.getElementById('corp').value.trim();
   const office = document.getElementById('office').value.trim();
   const role = document.getElementById('role').value;
-  const date = new Date().toISOString().split('T')[0];
+  const date = new Date(Date.now() + 9 * 3600e3).toISOString().split('T')[0];
 
   document.getElementById('result-name').textContent = name + ' さんのチームアセスメント';
   document.getElementById('result-date').textContent = date + '  ' + corp + ' / ' + office;

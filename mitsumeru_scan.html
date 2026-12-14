@@ -704,7 +704,7 @@ function showResults() {
 
   const exportData = {
     sei, mei, seiKana, meiKana, name, corp, office,
-    date: new Date().toISOString().split('T')[0],
+    date: new Date(Date.now() + 9 * 3600e3).toISOString().split('T')[0],
     lsrp: { primary:lsrp.c, secondary:lsrp.i, total:lsrp.total, level:lsrp.level, cause:lsrp.cause },
     egogram: { CP:ego.ego.CP, NP:ego.ego.NP, A:ego.ego.A, FC:ego.ego.FC, AC:ego.ego.AC, I:ego.I, U:ego.U },
     rc: { 判定:ego.rcShort, RCリスク指標:ego.rcRaw, 補助判定:'組織適応リスク：'+ego.rcRisk },

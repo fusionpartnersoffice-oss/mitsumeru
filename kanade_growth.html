@@ -684,7 +684,7 @@ function seedGrowthDemoDataIfEmpty() {
 // 起動時
 // ═══════════════════════════════════════════════
 window.addEventListener('DOMContentLoaded', () => {
-  const today = new Date().toISOString().slice(0,10);
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,10);
   document.getElementById('oo-date').value = today;
   document.getElementById('ojt-date').value = today;
   document.getElementById('fb-date').value = today;

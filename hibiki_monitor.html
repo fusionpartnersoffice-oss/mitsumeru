@@ -351,7 +351,7 @@ function selectTrend(trend) {
 }
 
 function resetForm() {
-  document.getElementById('m-date').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('m-date').value = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   document.getElementById('m-situation').value = '';
   document.getElementById('m-progress').value = '';
   document.getElementById('m-remaining').value = '';

@@ -302,7 +302,7 @@ function selectPurposeTag(tag) {
 }
 
 function resetVisitForm() {
-  document.getElementById('v-date').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('v-date').value = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   document.getElementById('v-purpose-note').value = '';
   document.getElementById('v-content').value = '';
   document.getElementById('v-outcome').value = '';

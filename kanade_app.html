@@ -1166,7 +1166,7 @@ function interviewAndScanResults(c) {
   const list = [];
   const scan = scanResultForRecord(c);
   if (scan) list.push(scan);
-  list.push({ kind: 'interview', round: 1, takenAt: c.date || new Date().toISOString().slice(0, 10),
+  list.push({ kind: 'interview', round: 1, takenAt: c.date || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10),
     evaluation: interviewEvaluation(c), summary: `面接の評価（合計 ${totalOf(c)}点・${c.judgment || ''}）` });
   return list;
 }
