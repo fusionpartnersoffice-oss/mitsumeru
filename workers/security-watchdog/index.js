@@ -48,6 +48,29 @@ const CHECKS = [
     method: 'GET',
     expect: [401],
   },
+  // board#670（2026-12-15・設計の決め）：#617 で塞いだ在庫・受検者の一覧が、鍵なしに戻っていないかを見る。
+  // 状態コードだけを見る（本文は読まない・記録しない）。
+  {
+    name: 'fusionos-x-poster: hassin_bank 無認証GET',
+    binding: 'XPOSTER_WORKER',
+    path: '/?key=hassin_bank',
+    method: 'GET',
+    expect: [401],
+  },
+  {
+    name: 'fusionos-x-poster: hassin_cursor 無認証GET',
+    binding: 'XPOSTER_WORKER',
+    path: '/?key=hassin_cursor',
+    method: 'GET',
+    expect: [401],
+  },
+  {
+    name: 'mitsumeru-sync: scan_roster 無認証GET',
+    binding: 'SYNC_WORKER',
+    path: '/?key=scan_roster',
+    method: 'GET',
+    expect: [401],
+  },
   {
     name: 'hibiki-worker: /kanade-analyze 無認証POST',
     binding: 'HIBIKI_WORKER',
@@ -157,7 +180,11 @@ export default {
       // QA指摘（2026-07-20）：/runは監視対象一覧と現在の異常箇所をまとめて返すため、
       // 無認証のままだと「P1再発防止策自体が無認証で叩ける」状態だった。
       // mitsumeru-sync等と同じPRIVATE_ACCESS_TOKENパターンで認証必須化。
-      const token = url.searchParams.get('token');
+      // board#670（2026-12-15）：鍵はヘッダー（Authorization: Bearer …）で受ける。
+      // 1段目：定期タスクを移し終えるまで ?token= も受ける。2段目で ?token= をやめる。
+      const auth = request.headers.get('Authorization') || '';
+      const headerToken = auth.startsWith('Bearer ') ? auth.slice(7) : null;
+      const token = headerToken !== null ? headerToken : url.searchParams.get('token');
       if (!env.PRIVATE_ACCESS_TOKEN || token !== env.PRIVATE_ACCESS_TOKEN) {
         return new Response(JSON.stringify({ error: 'valid token required' }), {
           status: 401,
@@ -169,7 +196,7 @@ export default {
         headers: { 'Content-Type': 'application/json' },
       });
     }
-    return new Response('security-watchdog: use /run?token=... for manual check, or wait for monthly cron.', { status: 200 });
+    return new Response('security-watchdog: use /run with Authorization: Bearer ... for manual check, or wait for monthly cron.', { status: 200 });
   },
 
   async scheduled(event, env, ctx) {
