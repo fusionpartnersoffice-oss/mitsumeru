@@ -462,7 +462,7 @@ ${c.lsrpConsent ? `LSRP参考スコア：一次${c.lsrp1||'—'}pt／二次${c.l
     text => {
       if (loading) loading.style.display = 'none';
       c.aiHypothesis = text.trim();
-      c.aiHypothesisAt = new Date().toISOString().slice(0,16).replace('T',' ');
+      c.aiHypothesisAt = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,16).replace('T',' ');
       save(); renderInterview();
     },
     err => {
@@ -495,7 +495,7 @@ function checkFactVsOpinion(floorKey) {
 
   callClaude(promptText,
     text => { c[`aiFactCheck_${floorKey}`] = text.trim();
-              c[`aiFactCheck_${floorKey}At`] = new Date().toISOString().slice(0,16).replace('T',' ');
+              c[`aiFactCheck_${floorKey}At`] = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,16).replace('T',' ');
               save(); renderInterview(); },
     err => toast('生成エラー：' + err)
   );
@@ -635,7 +635,7 @@ function setRjp(v) { const c = cur(); if (!c) return; c.rjp = v; save(); renderI
 function setLsrpConsent(checked) {
   const c = cur(); if (!c) return;
   c.lsrpConsent = checked;
-  c.lsrpConsentDate = checked ? new Date().toISOString().slice(0,16).replace('T',' ') : '';
+  c.lsrpConsentDate = checked ? new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,16).replace('T',' ') : '';
   save(); renderInterview();
 }
 
@@ -835,7 +835,7 @@ function renderInterview() {
   <div class="section">
     <div class="section-title">フェーズ1 ｜ 適性検査（事前・手入力）</div>
     <div class="note-box" style="margin-bottom:12px">
-      検査スコアは面接の「仮説」に使います。①下の「📝 適性検査を受ける」ボタンで別タブを開き検査を受ける②検査結果画面の「📋 ミツメルにコピー」ボタンを押す③このページに戻り「📥 適性検査をインポート」を押す④貼り付けて反映する、の順で進めてください。エゴグラム・エニアグラムを手入力することもできます。
+      検査スコアは面接の「仮説」に使います。①下の「📝 適性検査を受ける」ボタンで別タブを開き検査を受ける②検査結果画面の「📋 ミツメルにコピー」ボタンを押す③このページに戻り「📥 適性検査の結果を取り込む」を押す④貼り付けて反映する、の順で進めてください。エゴグラム・エニアグラムを手入力することもできます。
     </div>
     <div class="btn-row" style="margin-bottom:12px">
       <a class="btn btn-primary" href="./mitsumeru_tekisei_check.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;">📝 適性検査を受ける（別タブで開く）</a>
