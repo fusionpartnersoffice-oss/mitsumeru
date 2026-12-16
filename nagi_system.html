@@ -1164,7 +1164,11 @@ function drawCross(containerId, points, opts){
 // ── 法人全体 ──
 function renderCorpDashboard(){
   const corpId=document.getElementById('sel-corp').value;
-  if(!corpId){ document.getElementById('corp-fin-kpis').innerHTML='<p class="empty">法人を選択してください</p>'; return; }
+  // board#677：選んでいない時は、ほかの欄も空にする（前に選んでいた法人の中身を残さない）
+  if(!corpId){
+    ['corp-fin-detail','corp-rc-summary','chart-ta-map','chart-pm-map'].forEach(id=>{ document.getElementById(id).innerHTML=''; });
+    document.getElementById('corp-fin-kpis').innerHTML='<p class="empty">法人を選択してください</p>'; return;
+  }
   const offices=getOffices(corpId);
   const staff=getStaffByCorp(corpId);
 
@@ -1252,7 +1256,11 @@ function renderCorpDashboard(){
 // ── 事業所別 ──
 function renderOfficeDashboard(){
   const oid=document.getElementById('sel-office').value;
-  if(!oid){ document.getElementById('off-fin').innerHTML='<p class="empty">事業所を選択してください</p>'; return; }
+  // board#677：選んでいない時は、ほかの欄も空にする（前に選んでいた事業所の中身を残さない）
+  if(!oid){
+    ['off-pipe','off-team-index','off-leader'].forEach(id=>{ document.getElementById(id).innerHTML=''; });
+    document.getElementById('off-fin').innerHTML='<p class="empty">事業所を選択してください</p>'; return;
+  }
   const staff=getStaffByOffice(oid);
   const fin=getFin(oid);
   const pipe=getPipe(oid);
@@ -1576,6 +1584,12 @@ function deleteCorp(id){
   save('nagi_pipe',load('nagi_pipe').filter(p=>!gone.includes(p?.officeId)));
   renderCorpsList();
   refreshCorpSelector();
+  renderOfficesList();
+  refreshOfficeSelectors();
+  // board#677：画面もその場で合わせる（印刷では開いていないタブも出るので、両方描き直す）
+  renderCorpDashboard();
+  renderOfficeDashboard();
+  renderCompass();
 }
 
 function renderCorpsList(){
@@ -1626,6 +1640,10 @@ function deleteOffice(id){
   save('nagi_pipe',load('nagi_pipe').filter(p=>p.officeId!==id));
   renderOfficesList();
   refreshOfficeSelectors();
+  // board#677：画面もその場で合わせる（印刷では開いていないタブも出るので、両方描き直す）
+  renderCorpDashboard();
+  renderOfficeDashboard();
+  renderCompass();
 }
 
 function renderOfficesList(){
