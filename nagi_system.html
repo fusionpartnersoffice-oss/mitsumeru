@@ -3097,34 +3097,39 @@ function closeModal(id){ document.getElementById(id).classList.remove('open'); }
 // ════════════════════════════════════════════════════
 
 function loadSample(){
-  if(!confirm('医療・福祉施設のサンプルデータを読み込みますか？\n（法人・事業所マスタは既存データに追加されます。同名のサンプル法人が既にある場合は再投入しません。\n財務・パイプライン等のサンプル数値データは、このサンプル用の法人・事業所に対してのみ上書きされます）\n\n【サンプル構成】\n社会福祉法人 やまびこ会\n・デイサービス やまびこ\n・グループホーム こもれび\n・訪問介護ステーション')) return;
+  if(!confirm('医療・福祉施設のサンプルデータを読み込みますか？\n\n【サンプルの事業所（4つ）】\n社会福祉法人 やまびこ会\n・デイサービス やまびこ\n・グループホーム こもれび\n・訪問介護ステーション\nFusion Partners\n・FusionOS Labo\n\nこの4つに入っている財務・営業・職員は、サンプルに置き換わります。\nほかの法人・事業所のデータは変わりません。')) return;
 
   // FUS-309是正（2026-08-28）：以前はnagi_corps/nagi_officesを丸ごと置き換えており、
   // kanade_roster.html等の他ツールが共有キー(nagi_corps/nagi_offices)へ投入した
   // 法人・事業所データが、このサンプルロードで消えてしまう不具合があった。
   // 既存データを保持したまま追記する方式に変更。再度押しても同名法人が重複しないよう、
   // 「社会福祉法人 やまびこ会」が既に存在すればそのIDを再利用する（無ければ新規発行）。
-  const existingCorpsForSample=getCorps();
-  const existingSampleCorp=existingCorpsForSample.find(c=>c.name==='社会福祉法人 やまびこ会');
-  const existingSampleCorp2=existingCorpsForSample.find(c=>c.name==='Fusion Partners');
-  const c1=existingSampleCorp?existingSampleCorp.id:uid();
-  const c2=existingSampleCorp2?existingSampleCorp2.id:uid();
-  const o1=uid(),o2=uid(),o3=uid(),o4=uid();
+  // board#674：事業所・財務・営業・職員も、サンプルの4事業所の分だけを入れ替え、ほかは全部残す。
+  // 4事業所が既にあれば（同じ法人の下の同じ名前の物）、そのIDを使い続ける。
+  const corps=getCorps();
+  const sampleCorpId=name=>{
+    let c=corps.find(x=>x.name===name);
+    if(!c){ c={id:uid(),name}; corps.push(c); }
+    return c.id;
+  };
+  const c1=sampleCorpId('社会福祉法人 やまびこ会');
+  const c2=sampleCorpId('Fusion Partners');
+  save('nagi_corps',corps);
 
-  // ── 法人（既存データを保持したまま、サンプル法人が無ければ追加） ──
-  const mergedCorps=existingCorpsForSample.filter(c=>c.id!==c1&&c.id!==c2);
-  mergedCorps.push({id:c1,name:'社会福祉法人 やまびこ会'},{id:c2,name:'Fusion Partners'});
-  save('nagi_corps',mergedCorps);
+  const offices=getAllOffices();
+  const sampleOfficeId=(corpId,name)=>{
+    let o=offices.find(x=>x.corpId===corpId&&x.name===name);
+    if(!o){ o={id:uid(),corpId,name}; offices.push(o); }
+    return o.id;
+  };
+  const o1=sampleOfficeId(c1,'デイサービス やまびこ');
+  const o2=sampleOfficeId(c1,'グループホーム こもれび');
+  const o3=sampleOfficeId(c1,'訪問介護ステーション');
+  const o4=sampleOfficeId(c2,'FusionOS Labo');
+  save('nagi_offices',offices);
 
-  // ── 事業所（このサンプル法人〔c1・c2〕配下の既存事業所だけ入れ替え、他法人の事業所は保持） ──
-  const mergedOffices=getAllOffices().filter(o=>o.corpId!==c1&&o.corpId!==c2);
-  mergedOffices.push(
-    {id:o1,corpId:c1,name:'デイサービス やまびこ'},
-    {id:o2,corpId:c1,name:'グループホーム こもれび'},
-    {id:o3,corpId:c1,name:'訪問介護ステーション'},
-    {id:o4,corpId:c2,name:'FusionOS Labo'},
-  );
-  save('nagi_offices',mergedOffices);
+  // サンプルの4事業所の分を除いた、今あるデータ
+  const keepOthers=key=>load(key).filter(r=>![o1,o2,o3,o4].includes(r?.officeId));
 
   // ── 財務データ（月次） ──
   // デイサービス：定員30名・稼働率85%・介護報酬単価約9,000円/日
@@ -3132,6 +3137,7 @@ function loadSample(){
   // 変動費VQ ≒ 売上の約20%（消耗品・送迎燃料・食材等）
   // 固定費F ≒ 人件費（売上の65%前後が福祉の特性）
   save('nagi_fin',[
+    ...keepOthers('nagi_fin'),
     // デイサービス：稼働良好だが人件費率が高い
     {officeId:o1, pq:4850000, q:485, vq:970000, mq:3880000, f:3250000, g:630000},
     // グループホーム：定員9名×2ユニット、入居率94%、安定収益
@@ -3146,6 +3152,7 @@ function loadSample(){
   // 稼働率3項目（capacity/workdays/monthlyVisits）はFUS-277で追加された新項目。
   // FUS-289：loadSample()が未対応だったため追加（各事業所の物語に沿った値）
   save('nagi_pipe',[
+    ...keepOthers('nagi_pipe'),
     // デイサービス：居宅介護支援からの紹介が主。見学→成約率は高い。稼働率も良好(約85%)
     {officeId:o1, approach:60, inquiry:18, visit:12, contract:8, repeat:7, capacity:15, workdays:25, monthlyVisits:320},
     // グループホーム：入居待ち状態。成約率は高いが母数が少ない。稼働率はほぼ満床(約96%)
@@ -3162,6 +3169,7 @@ function loadSample(){
         s12=uid(),s13=uid(),s14=uid();
 
   save('nagi_staff',[
+    ...keepOthers('nagi_staff'),
     // ━━ デイサービス やまびこ ━━
     // 施設長：ベテラン・PM型。チームをよく見ている
     {id:s1,corpId:c1,officeId:o1,name:'山本 和子',role:'管理者クラス',task:44,social:46,p:30,m:34,ksa:78,
@@ -3246,9 +3254,10 @@ function loadSample(){
   onCorpChange();
   // 事業所をデイサービスに設定
   const offSel=document.getElementById('sel-office');
-  if(offSel.options.length>1) offSel.selectedIndex=1;
+  offSel.value=o1;
   onOfficeChange();
   renderCurrentTab();
+  renderCompass();   // board#674：羅針盤にすぐ数字を出す
   alert('✅ サンプルデータを読み込みました！\n\n【社会福祉法人 やまびこ会】\n・デイサービス やまびこ（5名）\n・グループホーム こもれび（3名）\n・訪問介護ステーション（3名）\n\n【Fusion Partners】\n・FusionOS Labo（3名）\n\n⚠️ 見どころ：\n・三浦圭介（デイ）→ LSRP要フォロー・RC要フォロー\n・訪問介護 → 赤字・稼働不足\n・吉田浩二（訪問）→ LSRP要観察\n\n🤖 「AI経営アドバイス」ボタンでClaudeの分析を試してください！');
 }
 
