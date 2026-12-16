@@ -912,6 +912,8 @@ function getStaffByOffice(oid){ return load('nagi_staff').filter(s=>s.officeId==
 function getStaffByCorp(cid){ return load('nagi_staff').filter(s=>s.corpId===cid); }
 function getFin(oid){ return (load('nagi_fin').find(f=>f.officeId===oid))||null; }
 function getPipe(oid){ return (load('nagi_pipe').find(p=>p.officeId===oid))||null; }
+// board#675：財務・営業のうち、今ある事業所の行だけを返す（前に法人を消した時に残った行を、羅針盤と AI へ送る文に入れないため）
+function loadForOffices(k){ const ids=new Set(getAllOffices().map(o=>o.id)); return load(k).filter(r=>r&&ids.has(r.officeId)); }
 
 // ════════════════════════════════════════════════════
 //  計算ロジック
@@ -1566,10 +1568,12 @@ function addCorp(){
 
 function deleteCorp(id){
   if(!confirm('この法人と紐づく全データを削除しますか？')) return;
+  const gone=getOffices(id).map(o=>o.id);   // board#675：この法人の事業所。財務・営業も一緒に消す
   save('nagi_corps',getCorps().filter(c=>c.id!==id));
-  const offices=getAllOffices().filter(o=>o.corpId!==id);
-  save('nagi_offices',offices);
-  save('nagi_staff',getAllStaff().filter(s=>s.corpId!==id));
+  save('nagi_offices',getAllOffices().filter(o=>o.corpId!==id));
+  save('nagi_staff',getAllStaff().filter(s=>s.corpId!==id&&!gone.includes(s.officeId)));
+  save('nagi_fin',load('nagi_fin').filter(f=>!gone.includes(f?.officeId)));
+  save('nagi_pipe',load('nagi_pipe').filter(p=>!gone.includes(p?.officeId)));
   renderCorpsList();
   refreshCorpSelector();
 }
@@ -1975,8 +1979,8 @@ function hardDeleteRetired(idx){
 function renderCompass(){
   const corps=getCorps();
   const allStaff=getAllStaff();
-  const allFin=load('nagi_fin');
-  const allPipe=load('nagi_pipe');
+  const allFin=loadForOffices('nagi_fin');
+  const allPipe=loadForOffices('nagi_pipe');
   const candidates=getCandidates();
 
   // ── 軸A：資金 ──
@@ -3946,8 +3950,8 @@ function nagiAiAnalysis(){
 
   // ── 4軸データ収集 ──
   const allStaff = getAllStaff();
-  const allFin   = load('nagi_fin');
-  const allPipe  = load('nagi_pipe');
+  const allFin   = loadForOffices('nagi_fin');
+  const allPipe  = loadForOffices('nagi_pipe');
   const offices  = getAllOffices();
   const corps    = getCorps();
   const candidates = getCandidates();
