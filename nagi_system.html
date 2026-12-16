@@ -1590,6 +1590,7 @@ function deleteCorp(id){
   renderCorpDashboard();
   renderOfficeDashboard();
   renderCompass();
+  showUnlinkedScoreNotice();   // board#677：画面の上のお知らせも、今の職員で出し直す
 }
 
 function renderCorpsList(){
@@ -1644,6 +1645,7 @@ function deleteOffice(id){
   renderCorpDashboard();
   renderOfficeDashboard();
   renderCompass();
+  showUnlinkedScoreNotice();   // board#677：画面の上のお知らせも、今の職員で出し直す
 }
 
 function renderOfficesList(){
@@ -1778,12 +1780,14 @@ function saveStaff(){
   save('nagi_staff',all);
   closeModal('modal-staff');
   renderCurrentTab();
+  showUnlinkedScoreNotice();   // board#677：画面の上のお知らせも、今の職員で出し直す
 }
 
 function deleteStaff(id){
   if(!confirm('このスタッフデータを削除しますか？')) return;
   save('nagi_staff',getAllStaff().filter(s=>s.id!==id));
   renderCurrentTab();
+  showUnlinkedScoreNotice();   // board#677：画面の上のお知らせも、今の職員で出し直す
 }
 
 // ════════════════════════════════════════════════════
@@ -1894,6 +1898,7 @@ function saveRetire(){
   save('nagi_staff',staff);
   closeModal('modal-retire');
   renderCurrentTab();
+  showUnlinkedScoreNotice();   // board#677：画面の上のお知らせも、今の職員で出し直す
   alert(`📦 ${s.name} を退職者アーカイブに移動しました。\n保存期限：${retentionUntil.toISOString().slice(0,10)}（5年間）`);
 }
 
@@ -2674,6 +2679,7 @@ function executeBulkImport(){
   refreshCorpSelector();
   refreshOfficeSelectors();
   renderCurrentTab();
+  showUnlinkedScoreNotice();   // board#677：画面の上のお知らせも、今の職員で出し直す
   closeModal('modal-bulk-import');
   alert(`✅ インポート完了\n新規登録: ${created}件\nスキップ（重複）: ${skipped}件\n\nTask/Social/PM/KSAはスタッフ編集から補完してください。`);
 }
@@ -3280,6 +3286,7 @@ function loadSample(){
   onOfficeChange();
   renderCurrentTab();
   renderCompass();   // board#674：羅針盤にすぐ数字を出す
+  showUnlinkedScoreNotice();   // board#677：画面の上のお知らせも、今の職員で出し直す
   alert('✅ サンプルデータを読み込みました！\n\n【社会福祉法人 やまびこ会】\n・デイサービス やまびこ（5名）\n・グループホーム こもれび（3名）\n・訪問介護ステーション（3名）\n\n【Fusion Partners】\n・FusionOS Labo（3名）\n\n⚠️ 見どころ：\n・三浦圭介（デイ）→ LSRP要フォロー・RC要フォロー\n・訪問介護 → 赤字・稼働不足\n・吉田浩二（訪問）→ LSRP要観察\n\n🤖 「AI経営アドバイス」ボタンでClaudeの分析を試してください！');
 }
 
