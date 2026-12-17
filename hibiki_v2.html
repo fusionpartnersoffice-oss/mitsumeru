@@ -268,7 +268,6 @@ select option{background:var(--card);}
   <span class="hdr-logo">🔔 響 v2</span>
   <span class="person-badge" id="personBadge">利用者未選択</span>
   <span class="hdr-spacer"></span>
-  <button class="hdr-btn accent" onclick="fillSample()" id="sampleBtn" style="display:none">📋 サンプルで試す</button>
   <button class="hdr-btn" onclick="goList()">← 一覧</button>
 </header>
 
@@ -732,7 +731,6 @@ function openPerson(id) {
   currentId   = id;
   currentData = data;
   document.getElementById('personBadge').textContent = data.meta.alias;
-  document.getElementById('sampleBtn').style.display = '';
   showPhase('phaseEdit');
   showTab('basic');
   renderBasic();
@@ -746,7 +744,6 @@ function openPerson(id) {
 function goList() {
   currentId = null; currentData = null;
   document.getElementById('personBadge').textContent = '利用者未選択';
-  document.getElementById('sampleBtn').style.display = 'none';
   renderPersonList();
   showPhase('phaseList');
 }
@@ -1628,17 +1625,6 @@ function loadSampleData() {
       createdAt: new Date().toISOString(),
     },
   ];
-}
-
-function fillSample() {
-  if (!currentData) return;
-  loadSampleData();
-  renderBasic();
-  renderEmergency();
-  renderAttributes();
-  // 全モジュールを自動保存
-  saveBasic(); saveEmergency(); saveAttributes();
-  alert('サンプルデータを読み込みました。各タブの内容を確認してください。');
 }
 
 // ═══════════════════════════════════════════════
