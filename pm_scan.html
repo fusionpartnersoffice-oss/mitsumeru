@@ -941,7 +941,7 @@ function openDetail(idx){
   const roster=loadRoster();
   const r=roster[idx];
   if(!r) return;
-  const pmKey=r.pmStyle||'pm';
+  const pmKey=Object.hasOwn(PM_INFO,r.pmStyle)?r.pmStyle:'pm';   // 決まった4つの型でない字は、型が無い時と同じに扱う
   const info=PM_INFO[pmKey];
   document.getElementById('name-display').textContent=`${r.name}｜${r.office}（${r.role}）`;
   document.getElementById('pm-badge-display').innerHTML=`<div class="pm-badge ${info.cls}">${pmKey}型</div>`;

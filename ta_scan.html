@@ -1053,7 +1053,7 @@ function openDetail(idx) {
   const r = roster[idx];
   if (!r) return;
   const SL_DESC = { M1:'指示型（具体的な指示・密な監督）', M2:'コーチ型（指示＋支援・動機付け）', M3:'支援型（自律支援・感情サポート）', M4:'委任型（権限委譲・自律経営）' };
-  const gapStr = r.ksaGap !== undefined ? (r.ksaGap > 0 ? '+' : '') + r.ksaGap.toFixed(1) + '%' : '─';
+  const gapStr = typeof r.ksaGap === 'number' ? (r.ksaGap > 0 ? '+' : '') + r.ksaGap.toFixed(1) + '%' : '─';
   document.getElementById('ta-detail-body').innerHTML = `
     <div style="font-size:1rem;font-weight:700;margin-bottom:4px;">${esc(r.name || '─')}</div>
     <div style="font-size:0.78rem;color:var(--sub);margin-bottom:16px;">${esc(r.corp || '')} ／ ${esc(r.office || '')} ／ ${esc(r.role || '')} ／ ${esc(r.date || '')}</div>
@@ -1174,7 +1174,7 @@ function renderRoster() {
   empty.style.display = 'none';
   tbody.innerHTML = filtered.map((r, i) => {
     const gi = roster.indexOf(r);
-    const gapStr = r.ksaGap !== undefined ? (r.ksaGap > 0 ? '+' : '') + r.ksaGap.toFixed(1) + '%' : '─';
+    const gapStr = typeof r.ksaGap === 'number' ? (r.ksaGap > 0 ? '+' : '') + r.ksaGap.toFixed(1) + '%' : '─';
     const gapCls = r.ksaGap >= 20 ? 'color:var(--danger)' : r.ksaGap >= 10 ? 'color:var(--warn)' : 'color:var(--accent2)';
     return `<tr>
       <td>${esc(r.date || '')}</td>
