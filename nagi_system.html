@@ -3410,6 +3410,7 @@ function openStaffDetail(staffId){
   const slInfo=SL_INFO[slStage]||{};
   const ego=s.ego||{};
   const enn=s.enn||[];
+  const ennAt=i=>{ const e=enn[i], t=e?.type||(typeof e==='string'?e:''); return `${t}${ENN_NAMES[t]||e?.name||''}`||'─'; };  // 字だけの記録は、型か名前の字として出す（board#683）
   const offAvg=getOfficeAvgTA(s.officeId);
   const gap=getKSAGap(s.ksa, offAvg.avgTask, offAvg.avgSoc);
   const gapLabel=getKSAGapLabel(gap);
@@ -3492,9 +3493,9 @@ function openStaffDetail(staffId){
       <div class="karte-block">
         <div class="karte-block-title">🔮 エニアグラム</div>
         <div style="font-size:0.82rem;">
-          <div class="karte-row"><span class="karte-label">1位</span><span class="karte-val">${esc(enn[0]||'─')}</span></div>
-          <div class="karte-row"><span class="karte-label">2位</span><span class="karte-val">${esc(enn[1]||'─')}</span></div>
-          <div class="karte-row"><span class="karte-label">3位</span><span class="karte-val">${esc(enn[2]||'─')}</span></div>
+          <div class="karte-row"><span class="karte-label">1位</span><span class="karte-val">${esc(ennAt(0))}</span></div>
+          <div class="karte-row"><span class="karte-label">2位</span><span class="karte-val">${esc(ennAt(1))}</span></div>
+          <div class="karte-row"><span class="karte-label">3位</span><span class="karte-val">${esc(ennAt(2))}</span></div>
         </div>
       </div>
     </div>
