@@ -210,7 +210,7 @@ function renderShikumika() {
   area.innerHTML = `
     <div class="stage-card ${zone.cls}">
       <div class="stage-title">${zone.key}</div>
-      <div class="stage-score">「はい」${data.yesCount}/5 ／ 診断日：${new Date(data.updatedAt).toLocaleString('ja-JP')}</div>
+      <div class="stage-score">「はい」${esc(data.yesCount)}/5 ／ 診断日：${new Date(data.updatedAt).toLocaleString('ja-JP')}</div>
       <div style="font-size:12px;margin-top:8px;">${zone.desc}</div>
     </div>
     <div class="note">出典：NotebookLM要約「コンサル型福祉経営 火消し型経営 組織の疲弊構造」§4①（訪問看護の仕組みラボ）。エドモンドソン7問（心理的安全性そのもの）とは評価対象が異なる別軸のため、両者のスコアを合算・換算することはしていません。</div>
@@ -333,13 +333,13 @@ function renderResult() {
     <tr>
       <td>Q${i+1}${q.reverse?' ★':''}</td>
       <td>${q.text}</td>
-      <td>${data.scores[i]}</td>
+      <td>${esc(data.scores[i])}</td>
     </tr>`).join('');
 
   area.innerHTML = `
     <div class="stage-card ${stage.cls}">
       <div class="stage-title">${stage.key}</div>
-      <div class="stage-score">スコア ${data.total}/49（正規化 ${data.pct}%） ／ 診断日：${new Date(data.updatedAt).toLocaleString('ja-JP')}</div>
+      <div class="stage-score">スコア ${esc(data.total)}/49（正規化 ${esc(data.pct)}%） ／ 診断日：${new Date(data.updatedAt).toLocaleString('ja-JP')}</div>
       <div style="font-size:12px;margin-top:8px;">${stage.desc}</div>
     </div>
     <div class="section">

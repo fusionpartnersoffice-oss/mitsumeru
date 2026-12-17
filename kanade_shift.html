@@ -530,7 +530,7 @@ function renderFacilityList() {
   const box = document.getElementById('facility-list');
   if (!facilities.length) { box.innerHTML = '<div class="empty-state">まだ施設が登録されていません</div>'; return; }
   box.innerHTML = facilities.map(f => {
-    const total = f.u1+f.u2+f.u3+f.u4+f.u5+f.u6;
+    const total = [f.u1,f.u2,f.u3,f.u4,f.u5,f.u6].reduce((a,v) => a + (Number(v)||0), 0);
     return `
     <div class="item-card">
       <div>
@@ -963,7 +963,7 @@ function renderLegalCheck() {
     </tr>${note ? `<tr><td colspan="5" style="font-size:11px;color:var(--text3);">${note}</td></tr>` : ''}`;
   }
 
-  const totalUsers = facility.u1 || 0;
+  const totalUsers = Number(facility.u1) || 0;
 
   area.innerHTML = `
     <div class="section">

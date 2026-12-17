@@ -2125,7 +2125,7 @@ function renderCompass(){
         <span style="font-size:1.2rem;">${SIG_ICON[a.signal]}</span>
       </div>
       <div style="font-size:1.1rem;font-weight:800;color:${SIG_COL[a.signal]};margin-bottom:4px;">${a.label}</div>
-      <div style="font-size:0.72rem;color:var(--sub);">${a.desc}</div>
+      <div style="font-size:0.72rem;color:var(--sub);">${esc(a.desc)}</div>
     </div>
   `).join('');
 
@@ -3695,7 +3695,7 @@ function nagiSetApiKey(){
   if(inp) inp.value = '';
   if(status){
     if(nagiApiKey){
-      status.innerHTML = '<span style="color:var(--accent2);">✅ 設定済みです（' + nagiApiKey.substring(0,10) + '...）</span>';
+      status.innerHTML = '<span style="color:var(--accent2);">✅ 設定済みです（' + esc(nagiApiKey.substring(0,10)) + '...）</span>';
     } else {
       status.innerHTML = '<span style="color:var(--warn);">⚠️ まだ設定されていません。上の手順でキーを入力してください。</span>';
     }
@@ -3719,7 +3719,7 @@ function saveNagiApiKey(){
   nagiApiKey = raw;
   localStorage.setItem('mitsumeru_api_key', nagiApiKey);
   updateNagiApiBtn();
-  if(status) status.innerHTML = '<span style="color:var(--accent2);">✅ 保存しました（' + nagiApiKey.substring(0,10) + '...）</span>';
+  if(status) status.innerHTML = '<span style="color:var(--accent2);">✅ 保存しました（' + esc(nagiApiKey.substring(0,10)) + '...）</span>';
   if(inp) inp.value = '';
   setTimeout(()=>closeModal('modal-nagi-apikey'), 800);
 }
