@@ -398,6 +398,8 @@
 </div>
 
 <script>
+// board#681：記録から来る字を画面や紙に出す時は、必ずこれを通す（ただの文字として出す）
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 // ═══════════════════════════════════════════════
 // データ層（localStorage・施設マスタ／職員マスタ）
 // ═══════════════════════════════════════════════
@@ -516,7 +518,7 @@ function populateFacilitySelect(selectId) {
   const sel = document.getElementById(selectId);
   const current = sel.value;
   sel.innerHTML = facilities.length
-    ? facilities.map(f => `<option value="${f.id}">${f.name}</option>`).join('')
+    ? facilities.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')
     : '<option value="">（施設未登録）</option>';
   if (facilities.some(f => f.id === current)) sel.value = current;
 }
@@ -532,12 +534,12 @@ function renderFacilityList() {
     return `
     <div class="item-card">
       <div>
-        <div class="item-name">${f.name}</div>
-        <div class="item-meta">${f.pref} ／ ${f.type} ／ 利用者${total}名 ／ ${f.gender}</div>
+        <div class="item-name">${esc(f.name)}</div>
+        <div class="item-meta">${esc(f.pref)} ／ ${esc(f.type)} ／ 利用者${total}名 ／ ${esc(f.gender)}</div>
       </div>
       <div class="item-actions">
-        <button class="btn-secondary" onclick="editFacility('${f.id}')">編集</button>
-        <button class="btn-secondary btn-danger" onclick="deleteFacility('${f.id}')">削除</button>
+        <button class="btn-secondary" data-a0="${esc(f.id)}" onclick="editFacility(this.dataset.a0)">編集</button>
+        <button class="btn-secondary btn-danger" data-a0="${esc(f.id)}" onclick="deleteFacility(this.dataset.a0)">削除</button>
       </div>
     </div>`;
   }).join('');
@@ -662,12 +664,12 @@ function renderStaffList() {
   box.innerHTML = list.map(s => `
     <div class="item-card">
       <div>
-        <div class="item-name">${s.name}（${s.gender}）</div>
-        <div class="item-meta">${s.role}（${s.shiftTeam||'対象外'}） ／ 契約：月${s.contractDays}日・週${s.contractHours}h ／ 有給残${s.paidLeaveRemaining}日</div>
+        <div class="item-name">${esc(s.name)}（${esc(s.gender)}）</div>
+        <div class="item-meta">${esc(s.role)}（${esc(s.shiftTeam||'対象外')}） ／ 契約：月${esc(s.contractDays)}日・週${esc(s.contractHours)}h ／ 有給残${esc(s.paidLeaveRemaining)}日</div>
       </div>
       <div class="item-actions">
-        <button class="btn-secondary" onclick="editStaff('${s.id}')">編集</button>
-        <button class="btn-secondary btn-danger" onclick="deleteStaff('${s.id}')">削除</button>
+        <button class="btn-secondary" data-a0="${esc(s.id)}" onclick="editStaff(this.dataset.a0)">編集</button>
+        <button class="btn-secondary btn-danger" data-a0="${esc(s.id)}" onclick="deleteStaff(this.dataset.a0)">削除</button>
       </div>
     </div>`).join('');
 }
@@ -746,9 +748,9 @@ function openRosterImport() {
   } else {
     note.textContent = '取り込みたい職員をクリックしてください（在職中・休職中のみ表示）。';
     listEl.innerHTML = roster.map(s => `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border-bottom:1px solid #eee;cursor:pointer;" onclick="importFromRoster('${s.id}')">
-        <span>${s.name}${s.status==='休職中'?'（休職中）':''}</span>
-        <span style="font-size:0.75rem;color:#888;">${s.hireDate||''}〜${s.leaveDate||''}</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border-bottom:1px solid #eee;cursor:pointer;" data-a0="${esc(s.id)}" onclick="importFromRoster(this.dataset.a0)">
+        <span>${esc(s.name)}${s.status==='休職中'?'（休職中）':''}</span>
+        <span style="font-size:0.75rem;color:#888;">${esc(s.hireDate||'')}〜${esc(s.leaveDate||'')}</span>
       </div>`).join('');
   }
   document.getElementById('roster-import-overlay').style.display = 'flex';
@@ -873,10 +875,10 @@ function renderLeaveScreen() {
             ${list.map(s => {
               const requested = (s.leaveRequests && s.leaveRequests[monthVal]) || [];
               return `<tr>
-                <td style="position:sticky;left:0;background:var(--bg,#fff);padding:4px 8px;border:0.5px solid var(--border,#ddd);">${s.name}（${s.shiftTeam}）</td>
+                <td style="position:sticky;left:0;background:var(--bg,#fff);padding:4px 8px;border:0.5px solid var(--border,#ddd);">${esc(s.name)}（${esc(s.shiftTeam)}）</td>
                 ${dayHeaders.map(d => {
                   const on = requested.includes(d);
-                  return `<td style="padding:0;border:0.5px solid var(--border,#ddd);text-align:center;cursor:pointer;background:${on?'#fbeaea':'transparent'};" onclick="toggleLeaveDay('${s.id}','${monthVal}',${d})">${on?'休':''}</td>`;
+                  return `<td style="padding:0;border:0.5px solid var(--border,#ddd);text-align:center;cursor:pointer;background:${on?'#fbeaea':'transparent'};" data-a0="${esc(s.id)}" onclick="toggleLeaveDay(this.dataset.a0,'${monthVal}',${d})">${on?'休':''}</td>`;
                 }).join('')}
               </tr>`;
             }).join('')}
@@ -965,7 +967,7 @@ function renderLegalCheck() {
 
   area.innerHTML = `
     <div class="section">
-      <div class="section-title">${facility.name}（${facility.pref}・${facility.type}・利用児童${totalUsers}名）</div>
+      <div class="section-title">${esc(facility.name)}（${esc(facility.pref)}・${esc(facility.type)}・利用児童${totalUsers}名）</div>
       <div class="note">✅出典：児童福祉法に基づく指定通所支援の事業等の人員、設備及び運営に関する基準（平成24年厚生労働省令第15号）第66条・リサーチが条文原文を直接確認済み（2026-08-16）。基準人数・実績様式とも法令上は同じ整数値になるため、旧仕様の2列表示を維持しつつ同値で表示しています。</div>
       <table class="calc-table">
         <tr><th>職種</th><th>基準必要人数</th><th>実績様式上の必要人数</th><th>実配置人数</th><th>判定</th></tr>
@@ -1219,7 +1221,7 @@ function renderShiftScreen() {
 
   const calendarRowsHtml = calendarRows.map(cr => `
     <tr>
-      <td style="white-space:nowrap;font-size:11px;">${cr.staff.role}／${cr.staff.name}</td>
+      <td style="white-space:nowrap;font-size:11px;">${esc(cr.staff.role)}／${esc(cr.staff.name)}</td>
       ${cr.cells.map((c, i) => {
         const isWeekBoundary = rows[i].weekday === '日' && rows[i].day !== 1;
         const style = isWeekBoundary ? 'border-left:2px solid var(--text3);' : '';
@@ -1258,12 +1260,12 @@ function renderShiftScreen() {
 
   area.innerHTML = `
     <div class="section">
-      <div class="section-title">${facility.name}（${year}年${month}月） — 昼team${dayTeam.length}名／夜team${nightTeam.length}名</div>
+      <div class="section-title">${esc(facility.name)}（${year}年${month}月） — 昼team${dayTeam.length}名／夜team${nightTeam.length}名</div>
       <button class="btn-secondary no-print" onclick="window.print()" style="margin-bottom:10px;">🖨️ 印刷 / PDF保存</button>
-      <div class="note">夜間支援時間帯：${facility.nightRange || '22:00〜05:00'}（★出典未確認のため設定可能な変数。埼玉県資料・厚労省資料で該当箇所を再確認してから正式反映すること）</div>
+      <div class="note">夜間支援時間帯：${esc(facility.nightRange || '22:00〜05:00')}（★出典未確認のため設定可能な変数。埼玉県資料・厚労省資料で該当箇所を再確認してから正式反映すること）</div>
       <div class="warn-note">⚠️【FUS-245 Phase2・必読】カレンダーの○×表示は、契約日数ラウンドロビンの結果をそのまま表示しています（施設マスタの休業日はまだシフト生成ロジックには反映されていません）。**休み希望（FUS-272）は反映済みです**（「休み希望」タブで入力した日は自動的に除外されます）。</div>
       <div class="warn-note">⚠️【FUS-245 Phase3〜5・必読】週法定時間判定・常勤換算(FTE)・所定人員充足・法定労働日数上限は、いずれも★暫定計算です（一次資料未確認・安全側の原則で判定基準を厳しめに設定しています）。正式な労務判断には使用せず、必ず社会保険労務士等の専門家に確認してください。</div>
-      ${warnings.map(w => `<div class="warn-note">${w}</div>`).join('')}
+      ${warnings.map(w => `<div class="warn-note">${esc(w)}</div>`).join('')}
       <div style="overflow-x:auto;">
         <table class="calc-table" style="white-space:nowrap;">
           <tr><th>職種／氏名</th>${dateHeaderHtml}<th>月間<br>勤務日数</th><th>週法定時間<br>判定(Phase3)</th><th>常勤換算<br>FTE(Phase4)</th></tr>
@@ -1333,18 +1335,18 @@ function renderContractLeave() {
     const rowCls = warnings.some(w => w.startsWith('🔴')) ? 'result-ng' : (warnings.length ? 'result-warn' : 'result-ok');
 
     return `<tr>
-      <td>${s.name}（${s.role}）</td>
-      <td>${s.contractDays}日 ／ 週${s.contractHours}h</td>
-      <td>${s.actualMonthlyDays}日（${daysDiff>=0?'+':''}${daysDiff}） ／ 週${s.actualWeeklyHours}h</td>
+      <td>${esc(s.name)}（${esc(s.role)}）</td>
+      <td>${esc(s.contractDays)}日 ／ 週${esc(s.contractHours)}h</td>
+      <td>${esc(s.actualMonthlyDays)}日（${daysDiff>=0?'+':''}${daysDiff}） ／ 週${esc(s.actualWeeklyHours)}h</td>
       <td>${weeklyRemaining}h</td>
-      <td>残${s.paidLeaveRemaining}日／取得${leave.taken}日</td>
-      <td class="${rowCls}" style="border-radius:0;">${warnings.length ? warnings.join('<br>') : '✅ 問題なし'}</td>
+      <td>残${esc(s.paidLeaveRemaining)}日／取得${esc(leave.taken)}日</td>
+      <td class="${rowCls}" style="border-radius:0;">${warnings.length ? warnings.map(w => esc(w)).join('<br>') : '✅ 問題なし'}</td>
     </tr>`;
   }).join('');
 
   area.innerHTML = `
     <div class="section">
-      <div class="section-title">${facility.name} — 契約時間・有給管理一覧</div>
+      <div class="section-title">${esc(facility.name)} — 契約時間・有給管理一覧</div>
       <div class="note">現時点ではモジュールA（シフト作成）の生成結果から実績を自動集計する連携は未実装のため、実績（勤務日数・時間）は引き続き職員マスタでの手入力です（次フェーズで自動連携予定）。</div>
       <table class="calc-table">
         <tr><th>職員</th><th>契約（日数／週時間）</th><th>実績（日数／週時間）</th><th>週40h残り</th><th>有給（残／取得）</th><th>警告</th></tr>
@@ -1411,12 +1413,12 @@ function renderWarningsDashboard() {
   const rowsHtml = warningItems.map(w => `
     <tr>
       <td>${w.cat}</td>
-      <td class="${w.level === 'ng' ? 'result-ng' : 'result-warn'}" style="border-radius:0;">${w.level === 'ng' ? '🔴' : '⚠'} ${w.text}</td>
+      <td class="${w.level === 'ng' ? 'result-ng' : 'result-warn'}" style="border-radius:0;">${w.level === 'ng' ? '🔴' : '⚠'} ${esc(w.text)}</td>
     </tr>`).join('');
 
   area.innerHTML = `
     <div class="section">
-      <div class="section-title">${facility.name} — 警告一覧（重大${ngCount}件／注意${warnCount}件）</div>
+      <div class="section-title">${esc(facility.name)} — 警告一覧（重大${ngCount}件／注意${warnCount}件）</div>
       <div class="note">モジュールB（法定基準チェック）・D（契約時間管理）・E（有給管理）の出力をそのまま警告条件として集約表示しています。個別の計算根拠は各タブ（法定基準チェック／契約時間・有給管理）を参照してください。</div>
       ${warningItems.length ? `
       <table class="calc-table">

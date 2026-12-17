@@ -884,6 +884,8 @@ tr:hover td{background:rgba(79,195,247,0.03);}
 </div>
 
 <script>
+// board#681：記録から来る字を画面や紙に出す時は、必ずこれを通す（ただの文字として出す）
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 // ════════════════════════════════════════════════════
 //  定数 & ユーティリティ
 // ════════════════════════════════════════════════════
@@ -1097,7 +1099,7 @@ function egoMini(ego){
 
 function ennLabel(enn){
   if(!enn||!enn.length) return '─';
-  return enn.slice(0,3).map((e,i)=>`<span style="font-size:0.68rem;color:${i===0?'var(--accent)':'var(--sub)'};">${e.type||''}${ENN_NAMES[e.type]||e.name||''}</span>`).join('<br>');
+  return enn.slice(0,3).map((e,i)=>`<span style="font-size:0.68rem;color:${i===0?'var(--accent)':'var(--sub)'};">${esc(e.type||'')}${esc(ENN_NAMES[e.type]||e.name||'')}</span>`).join('<br>');
 }
 
 // ════════════════════════════════════════════════════
@@ -1143,7 +1145,7 @@ function drawCross(containerId, points, opts){
     if(p.label){
       const lx=Math.min(Math.max(px,PX+4),W-PX-4);
       const ly=Math.max(py-8,PY+12);
-      s+=`<text x="${lx}" y="${ly}" text-anchor="middle" fill="#e8eaf0" font-size="8.5">${p.label}</text>`;
+      s+=`<text x="${lx}" y="${ly}" text-anchor="middle" fill="#e8eaf0" font-size="8.5">${esc(p.label)}</text>`;
     }
   });
 
@@ -1222,7 +1224,7 @@ function renderCorpDashboard(){
         <div><div class="card-title">LSRP ★★☆</div><div class="card-value" style="color:var(--warn);">${lsrpCounts.warn}<span style="font-size:0.75rem;">名</span></div></div>
       </div>
       <div style="font-size:0.75rem;color:var(--sub);margin-bottom:6px;">管理者・リーダーRC一覧</div>
-      ${mgrsRC.map(m=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:0.78rem;"><span style="color:var(--sub);width:80px;overflow:hidden;text-overflow:ellipsis;">${m.office}</span><span>${m.name}</span><span class="${m.rc.cls}" style="margin-left:auto;font-weight:700;">${m.rc.label}</span></div>`).join('')}
+      ${mgrsRC.map(m=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:0.78rem;"><span style="color:var(--sub);width:80px;overflow:hidden;text-overflow:ellipsis;">${esc(m.office)}</span><span>${esc(m.name)}</span><span class="${m.rc.cls}" style="margin-left:auto;font-weight:700;">${m.rc.label}</span></div>`).join('')}
       ${!mgrsRC.length?'<div style="color:var(--sub);font-size:0.75rem;">管理者・リーダーデータなし</div>':''}
     </div>`;
 
@@ -1468,8 +1470,8 @@ function renderLeaderAnalysis(oid, staff, teamStage, avgTask, avgSoc){
 
     html+=`<div class="card" style="margin-bottom:12px;">
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;">
-        <span style="font-weight:700;">${s.name}</span>
-        <span class="tag tag-sub">${s.role}</span>
+        <span style="font-weight:700;">${esc(s.name)}</span>
+        <span class="tag tag-sub">${esc(s.role)}</span>
         <span class="${rc.cls}" style="font-weight:700;margin-left:auto;">${rc.label}</span>
         <span class="${lsrp.cls}" style="font-size:0.72rem;">${lsrp.label}</span>
       </div>
@@ -1492,7 +1494,7 @@ function renderLeaderAnalysis(oid, staff, teamStage, avgTask, avgSoc){
         </div>
       </div>
       ${alignHTML}
-      ${hasPM?`<div id="pm-chart-${s.id}" style="margin-top:10px;"></div>`:''}
+      ${hasPM?`<div id="pm-chart-${esc(s.id)}" style="margin-top:10px;"></div>`:''}
     </div>`;
   });
 
@@ -1544,7 +1546,7 @@ function onCorpChange(){
   const offSel=document.getElementById('sel-office');
   offSel.innerHTML='<option value="">── 全事業所 ──</option>';
   getOffices(corpId).forEach(o=>{
-    offSel.innerHTML+=`<option value="${o.id}">${o.name}</option>`;
+    offSel.innerHTML+=`<option value="${esc(o.id)}">${esc(o.name)}</option>`;
   });
   renderCurrentTab();
 }
@@ -1559,7 +1561,7 @@ function refreshCorpSelector(){
   const sel=document.getElementById('sel-corp');
   const cur=sel.value;
   sel.innerHTML='<option value="">── 法人を選択 ──</option>';
-  getCorps().forEach(c=>sel.innerHTML+=`<option value="${c.id}"${c.id===cur?' selected':''}>${c.name}</option>`);
+  getCorps().forEach(c=>sel.innerHTML+=`<option value="${esc(c.id)}"${c.id===cur?' selected':''}>${esc(c.name)}</option>`);
 }
 
 function addCorp(){
@@ -1596,8 +1598,8 @@ function deleteCorp(id){
 function renderCorpsList(){
   document.getElementById('corps-list').innerHTML=getCorps().map(c=>`
     <div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);">
-      <span style="flex:1;font-size:0.85rem;">${c.name}</span>
-      <button class="btn btn-danger btn-xs" onclick="deleteCorp('${c.id}')">削除</button>
+      <span style="flex:1;font-size:0.85rem;">${esc(c.name)}</span>
+      <button class="btn btn-danger btn-xs" data-a0="${esc(c.id)}" onclick="deleteCorp(this.dataset.a0)">削除</button>
     </div>`).join('')||'<div class="empty" style="padding:12px;">法人なし</div>';
 }
 
@@ -1610,14 +1612,14 @@ function refreshOfficeSelectors(){
   const newOfficeCorpSel=document.getElementById('new-office-corp');
   if(newOfficeCorpSel){
     newOfficeCorpSel.innerHTML='<option value="">── 法人を選択 ──</option>'
-      +corps.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+      +corps.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   }
   const mainSel=document.getElementById('sel-office');
   if(mainSel){
     const corpId=document.getElementById('sel-corp').value;
     const cur=mainSel.value;
     mainSel.innerHTML='<option value="">── 全事業所 ──</option>';
-    getOffices(corpId).forEach(o=>mainSel.innerHTML+=`<option value="${o.id}"${o.id===cur?' selected':''}>${o.name}</option>`);
+    getOffices(corpId).forEach(o=>mainSel.innerHTML+=`<option value="${esc(o.id)}"${o.id===cur?' selected':''}>${esc(o.name)}</option>`);
   }
 }
 
@@ -1653,9 +1655,9 @@ function renderOfficesList(){
   document.getElementById('offices-list').innerHTML=getAllOffices().map(o=>{
     const c=corps.find(cc=>cc.id===o.corpId);
     return `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);">
-      <span style="color:var(--sub);font-size:0.72rem;width:80px;">${c?.name||''}</span>
-      <span style="flex:1;font-size:0.85rem;">${o.name}</span>
-      <button class="btn btn-danger btn-xs" onclick="deleteOffice('${o.id}')">削除</button>
+      <span style="color:var(--sub);font-size:0.72rem;width:80px;">${esc(c?.name||'')}</span>
+      <span style="flex:1;font-size:0.85rem;">${esc(o.name)}</span>
+      <button class="btn btn-danger btn-xs" data-a0="${esc(o.id)}" onclick="deleteOffice(this.dataset.a0)">削除</button>
     </div>`;
   }).join('')||'<div class="empty" style="padding:12px;">事業所なし</div>';
 }
@@ -1679,7 +1681,7 @@ function openAddStaff(){
   // コープ選択肢
   const cSel=document.getElementById('staff-corp');
   cSel.innerHTML='<option value="">法人を選択</option>';
-  getCorps().forEach(c=>cSel.innerHTML+=`<option value="${c.id}">${c.name}</option>`);
+  getCorps().forEach(c=>cSel.innerHTML+=`<option value="${esc(c.id)}">${esc(c.name)}</option>`);
   const curCorp=document.getElementById('sel-corp').value;
   if(curCorp) cSel.value=curCorp;
   updateStaffOfficeOptions();
@@ -1698,7 +1700,7 @@ function openEditStaff(id){
   document.getElementById('staff-edit-id').value=id;
   const cSel=document.getElementById('staff-corp');
   cSel.innerHTML='<option value="">法人を選択</option>';
-  getCorps().forEach(c=>cSel.innerHTML+=`<option value="${c.id}">${c.name}</option>`);
+  getCorps().forEach(c=>cSel.innerHTML+=`<option value="${esc(c.id)}">${esc(c.name)}</option>`);
   cSel.value=s.corpId||'';
   updateStaffOfficeOptions();
   document.getElementById('staff-office').value=s.officeId||'';
@@ -1723,7 +1725,7 @@ function updateStaffOfficeOptions(){
   const corpId=document.getElementById('staff-corp').value;
   const oSel=document.getElementById('staff-office');
   oSel.innerHTML='<option value="">事業所を選択</option>';
-  getOffices(corpId).forEach(o=>oSel.innerHTML+=`<option value="${o.id}">${o.name}</option>`);
+  getOffices(corpId).forEach(o=>oSel.innerHTML+=`<option value="${esc(o.id)}">${esc(o.name)}</option>`);
   const curOff=document.getElementById('sel-office').value;
   if(curOff) oSel.value=curOff;
 }
@@ -1803,7 +1805,7 @@ function openTransfer(id){
   const corps=getCorps();
   const corpSel=document.getElementById('transfer-corp');
   corpSel.innerHTML='<option value="">── 選択 ──</option>'+
-    corps.map(c=>`<option value="${c.id}"${c.id===s.corpId?' selected':''}>${c.name}</option>`).join('');
+    corps.map(c=>`<option value="${esc(c.id)}"${c.id===s.corpId?' selected':''}>${esc(c.name)}</option>`).join('');
   // 事業所セレクタ生成（現在の法人で初期化）
   populateTransferOffices(s.corpId, s.officeId);
   openModal('modal-transfer');
@@ -1819,7 +1821,7 @@ function populateTransferOffices(corpId, selectedOfficeId){
   if(!corpId){ sel.innerHTML='<option value="">── 法人を先に選択 ──</option>'; return; }
   const offices=getAllOffices().filter(o=>o.corpId===corpId);
   sel.innerHTML='<option value="">── 選択 ──</option>'+
-    offices.map(o=>`<option value="${o.id}"${o.id===selectedOfficeId?' selected':''}>${o.name}</option>`).join('');
+    offices.map(o=>`<option value="${esc(o.id)}"${o.id===selectedOfficeId?' selected':''}>${esc(o.name)}</option>`).join('');
 }
 
 function saveTransfer(){
@@ -1922,12 +1924,12 @@ function renderRetiredList(){
       :`<button class="btn btn-secondary btn-xs" onclick="exportRetiredPDF(${i})">📄 PDF</button>
          <button class="btn btn-danger btn-xs" style="opacity:0.35;cursor:not-allowed;" title="保存期限内は削除できません">完全削除</button>`;
     return `<tr>
-      <td style="font-size:0.78rem;">${r.officeName}</td>
-      <td style="font-weight:600;white-space:nowrap;">${r.name}</td>
-      <td><span class="tag tag-sub" style="font-size:0.65rem;">${r.role}</span></td>
-      <td style="white-space:nowrap;">${r.retireDate}</td>
-      <td style="font-size:0.78rem;color:var(--sub);">${r.reason||'─'}</td>
-      <td style="white-space:nowrap;">${r.retentionUntil}</td>
+      <td style="font-size:0.78rem;">${esc(r.officeName)}</td>
+      <td style="font-weight:600;white-space:nowrap;">${esc(r.name)}</td>
+      <td><span class="tag tag-sub" style="font-size:0.65rem;">${esc(r.role)}</span></td>
+      <td style="white-space:nowrap;">${esc(r.retireDate)}</td>
+      <td style="font-size:0.78rem;color:var(--sub);">${esc(r.reason||'─')}</td>
+      <td style="white-space:nowrap;">${esc(r.retentionUntil)}</td>
       <td style="text-align:center;">${daysStr}</td>
       <td style="white-space:nowrap;">${ops}</td>
     </tr>`;
@@ -1942,7 +1944,7 @@ function exportRetiredPDF(idx){
   const ego=r.ego||{};
   const lsrp=r.lsrp||{};
   const enn=(r.enn||[]).map(e=>e.name).join(' / ');
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>退職者記録 - ${r.name}</title>
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>退職者記録 - ${esc(r.name)}</title>
   <style>body{font-family:sans-serif;padding:32px;color:#222;}h1{font-size:1.2rem;border-bottom:2px solid #333;padding-bottom:8px;}
   table{border-collapse:collapse;width:100%;margin:16px 0;}td,th{border:1px solid #ccc;padding:8px 12px;font-size:0.85rem;}
   th{background:#f0f0f0;font-weight:600;text-align:left;width:35%;}
@@ -1950,18 +1952,18 @@ function exportRetiredPDF(idx){
   </head><body>
   <h1>📦 退職者記録</h1>
   <table>
-    <tr><th>氏名</th><td>${r.name}</td></tr>
-    <tr><th>法人</th><td>${r.corpName}</td></tr>
-    <tr><th>事業所</th><td>${r.officeName}</td></tr>
-    <tr><th>役割</th><td>${r.role}</td></tr>
-    <tr><th>退職日</th><td>${r.retireDate}</td></tr>
-    <tr><th>退職理由</th><td>${r.reason||'─'}</td></tr>
-    <tr><th>法定保存期限</th><td class="warn">${r.retentionUntil}（5年）</td></tr>
-    <tr><th>Task / Social</th><td>${r.task||'─'} / ${r.social||'─'}</td></tr>
-    <tr><th>PM理論</th><td>P:${r.p||'─'} M:${r.m||'─'} → ${r.pmStyle||'─'}型</td></tr>
-    <tr><th>エゴグラム</th><td>CP:${ego.CP||0} NP:${ego.NP||0} A:${ego.A||0} FC:${ego.FC||0} AC:${ego.AC||0}</td></tr>
-    <tr><th>LSRPスコア</th><td>${lsrp.total!=null?lsrp.total:'─'}（${lsrp.levelShort||'─'}）</td></tr>
-    <tr><th>エニアグラム</th><td>${enn||'─'}</td></tr>
+    <tr><th>氏名</th><td>${esc(r.name)}</td></tr>
+    <tr><th>法人</th><td>${esc(r.corpName)}</td></tr>
+    <tr><th>事業所</th><td>${esc(r.officeName)}</td></tr>
+    <tr><th>役割</th><td>${esc(r.role)}</td></tr>
+    <tr><th>退職日</th><td>${esc(r.retireDate)}</td></tr>
+    <tr><th>退職理由</th><td>${esc(r.reason||'─')}</td></tr>
+    <tr><th>法定保存期限</th><td class="warn">${esc(r.retentionUntil)}（5年）</td></tr>
+    <tr><th>Task / Social</th><td>${esc(r.task||'─')} / ${esc(r.social||'─')}</td></tr>
+    <tr><th>PM理論</th><td>P:${esc(r.p||'─')} M:${esc(r.m||'─')} → ${esc(r.pmStyle||'─')}型</td></tr>
+    <tr><th>エゴグラム</th><td>CP:${esc(ego.CP||0)} NP:${esc(ego.NP||0)} A:${esc(ego.A||0)} FC:${esc(ego.FC||0)} AC:${esc(ego.AC||0)}</td></tr>
+    <tr><th>LSRPスコア</th><td>${esc(lsrp.total!=null?lsrp.total:'─')}（${esc(lsrp.levelShort||'─')}）</td></tr>
+    <tr><th>エニアグラム</th><td>${esc(enn||'─')}</td></tr>
   </table>
   <div class="footer">出力日：${new Date().toLocaleDateString('ja-JP')} ／ Fusion Partners 凪システム</div>
   <script>window.onload=function(){window.print();}<\/script>
@@ -2153,7 +2155,7 @@ function renderCompass(){
         <div style="font-size:1.2rem;flex-shrink:0;">${a.icon}</div>
         <div style="flex:1;">
           <span style="font-size:0.68rem;font-weight:700;color:${ACT_COL[a.signal]};margin-right:6px;">→ ${a.sys}へ</span>
-          <span style="font-size:0.8rem;">${a.text}</span>
+          <span style="font-size:0.8rem;">${esc(a.text)}</span>
         </div>
         <div style="font-size:0.68rem;color:var(--sub);">${i+1}/${actions.length}</div>
       </div>
@@ -2183,9 +2185,9 @@ function renderCompass(){
       // 加算
       const kazHTML=f.kazan==='未取得'
         ?'<span style="font-size:0.68rem;background:rgba(239,83,80,0.15);color:var(--danger);border-radius:4px;padding:1px 5px;margin-left:4px;">加算未取得</span>'
-        :f.kazan?`<span style="font-size:0.68rem;color:var(--sub);margin-left:4px;">${f.kazan}</span>`:'';
+        :f.kazan?`<span style="font-size:0.68rem;color:var(--sub);margin-left:4px;">${esc(f.kazan)}</span>`:'';
       return `<div style="display:flex;align-items:center;gap:4px;padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">
-        <span style="font-size:0.78rem;flex:1;min-width:60px;">${off?.name||'─'}</span>
+        <span style="font-size:0.78rem;flex:1;min-width:60px;">${esc(off?.name||'─')}</span>
         <span style="font-size:0.78rem;font-weight:700;color:${fmCol};">f/m ${(fm*100).toFixed(0)}%</span>
         ${occHTML}${kazHTML}
       </div>`;
@@ -2277,9 +2279,9 @@ function renderKanadeRosterSummary(){
       </div>
     </div>
     <div style="font-size:0.72rem;color:var(--sub);margin-bottom:4px;">雇用形態内訳（在職中）</div>
-    <div style="font-size:0.78rem;margin-bottom:10px;">${Object.entries(byType).map(([k,v])=>`${k}：${v}名`).join('　／　')||'—'}</div>
+    <div style="font-size:0.78rem;margin-bottom:10px;">${Object.entries(byType).map(([k,v])=>`${esc(k)}：${v}名`).join('　／　')||'—'}</div>
     <div style="font-size:0.72rem;color:var(--sub);margin-bottom:4px;">事業所別在職者数</div>
-    <div style="font-size:0.78rem;">${Object.entries(byOffice).map(([k,v])=>`${k}：${v}名`).join('<br>')||'—'}</div>
+    <div style="font-size:0.78rem;">${Object.entries(byOffice).map(([k,v])=>`${esc(k)}：${v}名`).join('<br>')||'—'}</div>
   `;
 }
 
@@ -2370,22 +2372,22 @@ function renderCandidates(){
   const LSRP_CLS={危険:'color:var(--danger);font-weight:700;', 警戒:'color:var(--warn);font-weight:700;', 安全:'color:var(--accent2);'};
   tbody.innerHTML=list.map((c,i)=>{
     const blMatch=checkBlacklist(c.name);
-    const blWarn=blMatch?`<span title="過去に不採用歴あり（${blMatch.rejectDate}）" style="color:var(--danger);font-weight:700;cursor:help;">⚠️ </span>`:'';
+    const blWarn=blMatch?`<span title="過去に不採用歴あり（${esc(blMatch.rejectDate)}）" style="color:var(--danger);font-weight:700;cursor:help;">⚠️ </span>`:'';
     const lsrpStyle=LSRP_CLS[c.lsrpLevelShort]||'';
     const eg=c.egogram||{};
     return `<tr${blMatch?' style="background:rgba(198,40,40,0.08);"':''}>
-      <td style="font-size:0.75rem;color:var(--sub);">${(c.savedAt||'').slice(0,10)}</td>
-      <td style="font-size:0.78rem;">${c.corp||''}</td>
-      <td style="font-size:0.78rem;">${c.office||''}</td>
-      <td style="font-weight:600;">${blWarn}${c.name||''}<br><span style="font-size:0.68rem;color:var(--sub);font-weight:400;">${c.nameKana||''}</span></td>
-      <td style="${lsrpStyle}font-size:0.78rem;">${c.lsrpLevelShort||'─'}</td>
-      <td style="font-size:0.78rem;">${c.rcShort||'─'}</td>
-      <td style="text-align:center;">${eg.CP??'─'}</td>
-      <td style="text-align:center;">${eg.NP??'─'}</td>
-      <td style="text-align:center;">${eg.A??'─'}</td>
-      <td style="text-align:center;">${eg.FC??'─'}</td>
-      <td style="text-align:center;">${eg.AC??'─'}</td>
-      <td style="font-size:0.75rem;">${c.ennTop1||''}</td>
+      <td style="font-size:0.75rem;color:var(--sub);">${esc((c.savedAt||'').slice(0,10))}</td>
+      <td style="font-size:0.78rem;">${esc(c.corp||'')}</td>
+      <td style="font-size:0.78rem;">${esc(c.office||'')}</td>
+      <td style="font-weight:600;">${blWarn}${esc(c.name||'')}<br><span style="font-size:0.68rem;color:var(--sub);font-weight:400;">${esc(c.nameKana||'')}</span></td>
+      <td style="${lsrpStyle}font-size:0.78rem;">${esc(c.lsrpLevelShort||'─')}</td>
+      <td style="font-size:0.78rem;">${esc(c.rcShort||'─')}</td>
+      <td style="text-align:center;">${esc(eg.CP??'─')}</td>
+      <td style="text-align:center;">${esc(eg.NP??'─')}</td>
+      <td style="text-align:center;">${esc(eg.A??'─')}</td>
+      <td style="text-align:center;">${esc(eg.FC??'─')}</td>
+      <td style="text-align:center;">${esc(eg.AC??'─')}</td>
+      <td style="font-size:0.75rem;">${esc(c.ennTop1||'')}</td>
       <td style="white-space:nowrap;">
         <button class="btn btn-primary btn-xs" onclick="openHireCandidate(${i})" style="margin-bottom:2px;">✅ 採用</button>
         <button class="btn btn-secondary btn-xs" onclick="holdCandidate(${i})" style="margin-bottom:2px;">⏸ 保留</button>
@@ -2407,7 +2409,7 @@ function openHireCandidate(idx){
   document.getElementById('hire-candidate-name').textContent=c.name||'';
   const corpSel=document.getElementById('hire-corp');
   corpSel.innerHTML='<option value="">── 選択 ──</option>'+
-    getCorps().map(corp=>`<option value="${corp.id}">${corp.name}</option>`).join('');
+    getCorps().map(corp=>`<option value="${esc(corp.id)}">${esc(corp.name)}</option>`).join('');
   document.getElementById('hire-office').innerHTML='<option value="">── 法人を先に選択 ──</option>';
   // 法人を候補者の法人名で自動選択
   const matchCorp=getCorps().find(corp=>corp.name===c.corp);
@@ -2425,7 +2427,7 @@ function onHireCorpChange(){
   const sel=document.getElementById('hire-office');
   if(!corpId){ sel.innerHTML='<option value="">── 法人を先に選択 ──</option>'; return; }
   sel.innerHTML='<option value="">── 選択 ──</option>'+
-    getOffices(corpId).map(o=>`<option value="${o.id}">${o.name}</option>`).join('');
+    getOffices(corpId).map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('');
 }
 
 function confirmHire(){
@@ -2505,14 +2507,14 @@ function renderBlacklist(){
     const expired=daysLeft<=0;
     const LSRP_CLS={要フォロー:'color:var(--danger);font-weight:700;', 危険:'color:var(--danger);font-weight:700;', 要観察:'color:var(--warn);font-weight:700;', 警戒:'color:var(--warn);font-weight:700;', 安全:'color:var(--accent2);'};
     return `<tr>
-      <td style="font-size:0.75rem;">${b.rejectDate||''}</td>
-      <td style="font-size:0.78rem;">${b.corp||''}</td>
-      <td style="font-size:0.78rem;">${b.office||''}</td>
-      <td style="font-weight:600;">${b.name||''}</td>
-      <td style="${LSRP_CLS[b.lsrpLevelShort]||''}font-size:0.78rem;">${b.lsrpLevelShort||'─'}</td>
-      <td style="font-size:0.78rem;">${b.rcShort||'─'}</td>
-      <td style="font-size:0.75rem;color:var(--sub);max-width:160px;">${b.reason||'─'}</td>
-      <td style="font-size:0.75rem;">${b.retentionUntil||''}</td>
+      <td style="font-size:0.75rem;">${esc(b.rejectDate||'')}</td>
+      <td style="font-size:0.78rem;">${esc(b.corp||'')}</td>
+      <td style="font-size:0.78rem;">${esc(b.office||'')}</td>
+      <td style="font-weight:600;">${esc(b.name||'')}</td>
+      <td style="${LSRP_CLS[b.lsrpLevelShort]||''}font-size:0.78rem;">${esc(b.lsrpLevelShort||'─')}</td>
+      <td style="font-size:0.78rem;">${esc(b.rcShort||'─')}</td>
+      <td style="font-size:0.75rem;color:var(--sub);max-width:160px;">${esc(b.reason||'─')}</td>
+      <td style="font-size:0.75rem;">${esc(b.retentionUntil||'')}</td>
       <td style="font-size:0.75rem;${expired?'color:var(--sub);':'color:var(--warn);'}">
         ${expired?'期限切れ':`残${daysLeft}日`}
       </td>
@@ -2560,8 +2562,8 @@ function previewBulkImport(){
   document.getElementById('bulk-preview').innerHTML=`
     <div style="background:var(--surface);border-radius:6px;padding:10px;border:1px solid var(--border);">
       <div style="margin-bottom:6px;"><span style="color:var(--accent2);">✅ ${arr.length}件</span> のデータを検出しました</div>
-      <div style="font-size:0.72rem;color:var(--sub);">法人（自動登録）: ${[...corps].join('、')||'─'}</div>
-      <div style="font-size:0.72rem;color:var(--sub);">事業所（自動登録）: ${[...offices].join('、')||'─'}</div>
+      <div style="font-size:0.72rem;color:var(--sub);">法人（自動登録）: ${esc([...corps].join('、')||'─')}</div>
+      <div style="font-size:0.72rem;color:var(--sub);">事業所（自動登録）: ${esc([...offices].join('、')||'─')}</div>
       <div style="font-size:0.72rem;color:var(--warn);margin-top:6px;">⚠️ 同名スタッフが既存の場合はスキップします（重複防止）</div>
     </div>`;
 }
@@ -3000,7 +3002,7 @@ function previewPMImport(){
   const offices=new Set(pmItems.map(r=>r.office).filter(Boolean));
   el.innerHTML=`<div style="background:var(--surface);border-radius:6px;padding:10px;border:1px solid var(--border);">
     <div style="margin-bottom:6px;"><span style="color:var(--accent2);">✅ ${pmItems.length}件</span> のPM結果を検出しました</div>
-    <div style="font-size:0.72rem;color:var(--sub);">事業所: ${[...offices].join('、')||'─'}</div>
+    <div style="font-size:0.72rem;color:var(--sub);">事業所: ${esc([...offices].join('、')||'─')}</div>
     <div style="font-size:0.72rem;color:var(--warn);margin-top:6px;">⚠️ 名前＋事業所でマッチング。管理者・リーダーのスタッフレコードに P/M を上書きします。</div>
   </div>`;
 }
@@ -3057,7 +3059,7 @@ function previewTAImport(){
   el.innerHTML=`
     <div style="background:var(--surface);border-radius:6px;padding:10px;border:1px solid var(--border);">
       <div style="margin-bottom:6px;"><span style="color:var(--accent2);">✅ ${taItems.length}件</span> のTA結果を検出しました</div>
-      <div style="font-size:0.72rem;color:var(--sub);">事業所: ${[...offices].join('、')||'─'}</div>
+      <div style="font-size:0.72rem;color:var(--sub);">事業所: ${esc([...offices].join('、')||'─')}</div>
       <div style="font-size:0.72rem;color:var(--warn);margin-top:6px;">⚠️ 名前＋事業所でマッチング。一致しない場合はスキップします。</div>
     </div>`;
 }
@@ -3416,8 +3418,8 @@ function openStaffDetail(staffId){
     <div class="karte-header">
       <div class="karte-avatar">👤</div>
       <div>
-        <div class="karte-name">${s.name}</div>
-        <div class="karte-sub">${off?.name||'─'} ／ ${s.role}</div>
+        <div class="karte-name">${esc(s.name)}</div>
+        <div class="karte-sub">${esc(off?.name||'─')} ／ ${esc(s.role)}</div>
       </div>
       <div style="margin-left:auto;text-align:right;">
         <div style="font-size:0.68rem;color:var(--sub);">個人カルテ</div>
@@ -3472,7 +3474,7 @@ function openStaffDetail(staffId){
       <div class="karte-block">
         <div class="karte-block-title">⚠️ LSRP（反社会傾向スコア）</div>
         <div style="text-align:center;padding:8px 0;">
-          <div style="font-size:2rem;font-weight:800;color:${lsrpColor};">${s.lsrp?.total||0}</div>
+          <div style="font-size:2rem;font-weight:800;color:${lsrpColor};">${esc(s.lsrp?.total||0)}</div>
           <div style="font-size:0.72rem;color:var(--sub);">スコア</div>
         </div>
         <div style="text-align:center;">
@@ -3485,9 +3487,9 @@ function openStaffDetail(staffId){
       <div class="karte-block">
         <div class="karte-block-title">🔮 エニアグラム</div>
         <div style="font-size:0.82rem;">
-          <div class="karte-row"><span class="karte-label">1位</span><span class="karte-val">${enn[0]||'─'}</span></div>
-          <div class="karte-row"><span class="karte-label">2位</span><span class="karte-val">${enn[1]||'─'}</span></div>
-          <div class="karte-row"><span class="karte-label">3位</span><span class="karte-val">${enn[2]||'─'}</span></div>
+          <div class="karte-row"><span class="karte-label">1位</span><span class="karte-val">${esc(enn[0]||'─')}</span></div>
+          <div class="karte-row"><span class="karte-label">2位</span><span class="karte-val">${esc(enn[1]||'─')}</span></div>
+          <div class="karte-row"><span class="karte-label">3位</span><span class="karte-val">${esc(enn[2]||'─')}</span></div>
         </div>
       </div>
     </div>
@@ -3500,26 +3502,26 @@ function openStaffDetail(staffId){
         ${s.transferHistory.map(h=>`
           <div style="padding:5px 0;border-bottom:1px solid var(--border);">
             <div style="display:flex;gap:12px;align-items:center;">
-              <span style="color:var(--sub);white-space:nowrap;">${h.date}</span>
-              <span>${h.from}</span>
+              <span style="color:var(--sub);white-space:nowrap;">${esc(h.date)}</span>
+              <span>${esc(h.from)}</span>
               <span style="color:var(--sub);">→</span>
-              <span style="color:var(--accent2);font-weight:600;">${h.to}</span>
-              ${h.reason?`<span style="font-size:0.72rem;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--sub);">${h.reason}</span>`:''}
+              <span style="color:var(--accent2);font-weight:600;">${esc(h.to)}</span>
+              ${h.reason?`<span style="font-size:0.72rem;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--sub);">${esc(h.reason)}</span>`:''}
             </div>
-            ${h.reasonDetail?`<div style="font-size:0.75rem;color:var(--sub);margin-top:2px;padding-left:2px;">${h.reasonDetail}</div>`:''}
+            ${h.reasonDetail?`<div style="font-size:0.75rem;color:var(--sub);margin-top:2px;padding-left:2px;">${esc(h.reasonDetail)}</div>`:''}
           </div>`).join('')}
       </div>
     </div>`:''}
 
     <!-- 記録・メモ -->
-    <div class="karte-block" style="margin-top:12px;" id="karte-memo-block-${staffId}">
+    <div class="karte-block" style="margin-top:12px;" id="karte-memo-block-${esc(staffId)}">
       <div class="karte-block-title">📝 記録・メモ</div>
-      <div id="karte-memo-list-${staffId}" style="margin-bottom:12px;">
+      <div id="karte-memo-list-${esc(staffId)}" style="margin-bottom:12px;">
         ${renderMemosHTML(s)}
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;">
         <div style="display:flex;gap:8px;">
-          <select id="karte-memo-type-${staffId}" style="flex-shrink:0;background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 10px;color:var(--text);font-size:0.78rem;">
+          <select id="karte-memo-type-${esc(staffId)}" style="flex-shrink:0;background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 10px;color:var(--text);font-size:0.78rem;">
             <option value="面談記録">💬 面談記録</option>
             <option value="異動記録">🔄 異動記録</option>
             <option value="問題行動">⚠️ 問題行動</option>
@@ -3527,12 +3529,12 @@ function openStaffDetail(staffId){
             <option value="退職関連">📦 退職関連</option>
             <option value="その他">📌 その他</option>
           </select>
-          <input type="date" id="karte-memo-date-${staffId}" value="${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,10)}"
+          <input type="date" id="karte-memo-date-${esc(staffId)}" value="${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,10)}"
             style="flex-shrink:0;background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 10px;color:var(--text);font-size:0.78rem;">
         </div>
-        <textarea id="karte-memo-text-${staffId}" rows="3" placeholder="記録内容をここに入力してください..."
+        <textarea id="karte-memo-text-${esc(staffId)}" rows="3" placeholder="記録内容をここに入力してください..."
           style="width:100%;background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:8px 10px;color:var(--text);font-size:0.82rem;resize:vertical;box-sizing:border-box;"></textarea>
-        <button class="btn btn-primary btn-sm" onclick="addStaffMemo('${staffId}')" style="align-self:flex-end;">📝 記録を追加</button>
+        <button class="btn btn-primary btn-sm" data-a0="${esc(staffId)}" onclick="addStaffMemo(this.dataset.a0)" style="align-self:flex-end;">📝 記録を追加</button>
       </div>
     </div>
   `;
@@ -3560,13 +3562,13 @@ function renderMemosHTML(s){
     const col=MEMO_TYPE_COLOR[m.type]||'var(--sub)';
     return `<div style="border-left:3px solid ${col};padding:8px 10px 8px 12px;margin-bottom:8px;background:rgba(255,255,255,0.03);border-radius:0 6px 6px 0;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
-        <span style="font-size:0.72rem;font-weight:700;color:${col};">${icon} ${m.type}</span>
+        <span style="font-size:0.72rem;font-weight:700;color:${col};">${icon} ${esc(m.type)}</span>
         <div style="display:flex;gap:8px;align-items:center;">
-          <span style="font-size:0.68rem;color:var(--sub);">${m.date}</span>
-          <button onclick="deleteMemo('${s.id}',${realIdx})" style="background:none;border:none;color:var(--sub);cursor:pointer;font-size:0.7rem;padding:0;" title="削除">✕</button>
+          <span style="font-size:0.68rem;color:var(--sub);">${esc(m.date)}</span>
+          <button data-a0="${esc(s.id)}" onclick="deleteMemo(this.dataset.a0,${realIdx})" style="background:none;border:none;color:var(--sub);cursor:pointer;font-size:0.7rem;padding:0;" title="削除">✕</button>
         </div>
       </div>
-      <div style="font-size:0.82rem;white-space:pre-wrap;line-height:1.6;">${m.text}</div>
+      <div style="font-size:0.82rem;white-space:pre-wrap;line-height:1.6;">${esc(m.text)}</div>
     </div>`;
   }).join('');
 }
@@ -3832,7 +3834,7 @@ function loadNagiSummary(){
   if(lines.length <= 1){
     el.textContent = '法人または事業所を選択してください。';
   } else {
-    el.innerHTML = lines.map(l=>`<div style="padding:2px 0;border-bottom:1px solid var(--border);">${l}</div>`).join('');
+    el.innerHTML = lines.map(l=>`<div style="padding:2px 0;border-bottom:1px solid var(--border);">${esc(l)}</div>`).join('');
   }
 }
 
@@ -4066,7 +4068,7 @@ ${pipeLines.length ? pipeLines.join('\n') : '  データなし'}
     btn.disabled = false;
     btn.style.opacity = '1';
     if(data.error){
-      resultEl.innerHTML = `<div style="padding:10px;border-radius:8px;background:rgba(239,83,80,0.08);font-size:0.78rem;color:var(--danger);">❌ APIエラー：${data.error.message}</div>`;
+      resultEl.innerHTML = `<div style="padding:10px;border-radius:8px;background:rgba(239,83,80,0.08);font-size:0.78rem;color:var(--danger);">❌ APIエラー：${esc(data.error.message)}</div>`;
       return;
     }
     const text = (data.content?.[0]?.text || '').trim();
@@ -4085,7 +4087,7 @@ ${pipeLines.length ? pipeLines.join('\n') : '  データなし'}
   .catch(e => {
     btn.disabled = false;
     btn.style.opacity = '1';
-    resultEl.innerHTML = `<div style="padding:10px;border-radius:8px;background:rgba(239,83,80,0.08);font-size:0.78rem;color:var(--danger);">❌ ${e.message}</div>`;
+    resultEl.innerHTML = `<div style="padding:10px;border-radius:8px;background:rgba(239,83,80,0.08);font-size:0.78rem;color:var(--danger);">❌ ${esc(e.message)}</div>`;
   });
 }
 

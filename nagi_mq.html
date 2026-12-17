@@ -160,6 +160,8 @@ main{max-width:1000px;margin:0 auto;padding:20px 16px 80px;}
 </main>
 
 <script>
+// board#681：記録から来る字を画面や紙に出す時は、必ずこれを通す（ただの文字として出す）
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 // ════════════════════════════════════════════════════
 //  共通ヘルパー（nagi_system.html と同一実装・localStorageスキーマ互換）
 // ════════════════════════════════════════════════════
@@ -259,7 +261,7 @@ function renderSignalCard(f){
     <div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;">
       <div><span class="tag ${fmTag[0]}">${fmTag[1]}</span></div>
       <div><span class="tag ${occTag[0]}">${occTag[1]}</span> ${occRate!==null?occRate.toFixed(1)+'%':''}</div>
-      <div><span class="tag ${kazTag[0]}">${kazTag[1]}</span></div>
+      <div><span class="tag ${kazTag[0]}">${esc(kazTag[1])}</span></div>
     </div>
     ${(occLoss||kazLoss)?`<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:8px;font-size:0.74rem;color:var(--sub);">💸 月次損失試算${occLoss?`　定員未充足 -${(occLoss/10000).toFixed(0)}万円`:''}${kazLoss?`　加算未取得 -${(kazLoss/10000).toFixed(0)}万円`:''}</div>`:''}
   `;
@@ -429,7 +431,7 @@ function saveFin(){
 function refreshCorpSelect(){
   const sel=document.getElementById('sel-corp');
   const cur=sel.value;
-  sel.innerHTML='<option value="">── 選択 ──</option>'+load('nagi_corps').map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  sel.innerHTML='<option value="">── 選択 ──</option>'+load('nagi_corps').map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   if(cur) sel.value=cur;
 }
 
@@ -439,7 +441,7 @@ function onCorpChange(){
   const corps=load('nagi_corps');
   officeSel.innerHTML='<option value="">── 選択 ──</option>'+load('nagi_offices').filter(o=>o.corpId===corpId).map(o=>{
     const c=corps.find(cc=>cc.id===o.corpId);
-    return `<option value="${o.id}">${c?.name||''} / ${o.name}</option>`;
+    return `<option value="${esc(o.id)}">${esc(c?.name||'')} / ${esc(o.name)}</option>`;
   }).join('');
   renderCorpTotals();
   onOfficeChange();

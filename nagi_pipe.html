@@ -132,6 +132,8 @@ main{max-width:1000px;margin:0 auto;padding:20px 16px 80px;}
 </main>
 
 <script>
+// board#681：記録から来る字を画面や紙に出す時は、必ずこれを通す（ただの文字として出す）
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 // ════════════════════════════════════════════════════
 //  共通ヘルパー（nagi_system.html と同一実装・localStorageスキーマ互換）
 // ════════════════════════════════════════════════════
@@ -313,8 +315,8 @@ function renderAllOfficesPipe(){
   pipeRows.forEach(({corpName,officeName,p,rate})=>{
     const rateStr=rate!==null?`<span style="font-weight:700;color:${rate>=0.3?'var(--accent2)':rate>=0.1?'var(--warn)':'var(--danger)'};">${(rate*100).toFixed(1)}%</span>`:'─';
     summaryHTML+=`<tr style="border-bottom:1px solid var(--border);">
-      <td style="padding:6px 8px;color:var(--sub);">${corpName}</td>
-      <td style="padding:6px 8px;font-weight:600;">${officeName}</td>
+      <td style="padding:6px 8px;color:var(--sub);">${esc(corpName)}</td>
+      <td style="padding:6px 8px;font-weight:600;">${esc(officeName)}</td>
       <td style="text-align:center;padding:6px 8px;">${n(p.approach)}</td>
       <td style="text-align:center;padding:6px 8px;">${n(p.inquiry)}</td>
       <td style="text-align:center;padding:6px 8px;">${n(p.visit)}</td>
@@ -336,7 +338,7 @@ function renderAllOfficesPipe(){
       const col=rate>=0.3?'var(--accent2)':rate>=0.1?'var(--warn)':'var(--danger)';
       rankHTML+=`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:0.82rem;">
         <span style="min-width:28px;text-align:center;">${medal}</span>
-        <span style="flex:1;">${officeName}</span>
+        <span style="flex:1;">${esc(officeName)}</span>
         <span style="font-weight:700;color:${col};">${(rate*100).toFixed(1)}%</span>
       </div>`;
     });
@@ -383,7 +385,7 @@ function renderAllOfficesPipe(){
 function refreshCorpSelect(){
   const sel=document.getElementById('sel-corp');
   const cur=sel.value;
-  sel.innerHTML='<option value="">── 選択 ──</option>'+getCorps().map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  sel.innerHTML='<option value="">── 選択 ──</option>'+getCorps().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   if(cur) sel.value=cur;
 }
 
@@ -393,7 +395,7 @@ function onCorpChange(){
   const corps=getCorps();
   officeSel.innerHTML='<option value="">── 選択 ──</option>'+getAllOffices().filter(o=>o.corpId===corpId).map(o=>{
     const c=corps.find(cc=>cc.id===o.corpId);
-    return `<option value="${o.id}">${c?.name||''} / ${o.name}</option>`;
+    return `<option value="${esc(o.id)}">${esc(c?.name||'')} / ${esc(o.name)}</option>`;
   }).join('');
   onOfficeChange();
 }

@@ -112,6 +112,8 @@
 </div>
 
 <script>
+// board#681：記録から来る字を画面や紙に出す時は、必ずこれを通す（ただの文字として出す）
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 // ═══════════════════════════════════════════════
 // エドモンドソン7問（心理的安全性の学術尺度・Edmondson 1999）
 // ★は逆転項目（数値が高いほど心理的安全性が低い）
@@ -244,7 +246,7 @@ function populateOfficeSelect(selectId) {
   const sel = document.getElementById(selectId);
   const current = sel.value;
   sel.innerHTML = offices.length
-    ? offices.map(o => `<option value="${o.id}">${officeLabel(o)}</option>`).join('')
+    ? offices.map(o => `<option value="${esc(o.id)}">${esc(officeLabel(o))}</option>`).join('')
     : '<option value="">（事業所未登録・先にnagi_system.htmlで登録してください）</option>';
   if (offices.some(o => o.id === current)) sel.value = current;
 }
@@ -341,7 +343,7 @@ function renderResult() {
       <div style="font-size:12px;margin-top:8px;">${stage.desc}</div>
     </div>
     <div class="section">
-      <div class="section-title">${office ? officeLabel(office) : ''} — 回答内訳</div>
+      <div class="section-title">${esc(office ? officeLabel(office) : '')} — 回答内訳</div>
       <table class="calc-table">
         <tr><th>設問</th><th>内容</th><th>回答（1〜7）</th></tr>
         ${rows}

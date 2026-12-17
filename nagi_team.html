@@ -123,6 +123,8 @@ td{padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap;}
 </main>
 
 <script>
+// board#681：記録から来る字を画面や紙に出す時は、必ずこれを通す（ただの文字として出す）
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 // ════════════════════════════════════════════════════
 //  共通ヘルパー（nagi_system.html と同一実装・localStorageスキーマ互換）
 // ════════════════════════════════════════════════════
@@ -189,7 +191,7 @@ function getLSRPLabel(total){
 // ════════════════════════════════════════════════════
 function refreshCorpSelect(){
   const sel=document.getElementById('sel-corp');
-  sel.innerHTML='<option value="">── 全法人 ──</option>'+getCorps().map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  sel.innerHTML='<option value="">── 全法人 ──</option>'+getCorps().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
 }
 function onCorpChange(){
   const corpId=document.getElementById('sel-corp').value;
@@ -197,7 +199,7 @@ function onCorpChange(){
   const corps=getCorps();
   officeSel.innerHTML='<option value="">── 全事業所 ──</option>'+getOffices(corpId).map(o=>{
     const c=corps.find(cc=>cc.id===o.corpId);
-    return `<option value="${o.id}">${c?.name||''} / ${o.name}</option>`;
+    return `<option value="${esc(o.id)}">${esc(c?.name||'')} / ${esc(o.name)}</option>`;
   }).join('');
   renderAll();
 }
@@ -250,7 +252,7 @@ function renderAll(){
     mgrList.innerHTML='<div class="empty">管理者・リーダーデータなし</div>';
   } else {
     mgrList.innerHTML=mgrsRC.map(m=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:0.8rem;">
-      <span style="color:var(--sub);min-width:90px;">${m.office}</span><span style="min-width:90px;">${m.name}</span>
+      <span style="color:var(--sub);min-width:90px;">${esc(m.office)}</span><span style="min-width:90px;">${esc(m.name)}</span>
       <span class="${m.rc.cls}" style="margin-left:auto;font-weight:700;">${m.rc.display}</span>
     </div>`).join('');
   }
@@ -262,7 +264,7 @@ function renderAll(){
   } else {
     rcEmpty.style.display='none';
     rcTbody.innerHTML=rcAnomalies.map(a=>`<tr>
-      <td>${a.office}</td><td style="font-weight:600;">${a.name}</td><td>${a.role}</td>
+      <td>${esc(a.office)}</td><td style="font-weight:600;">${esc(a.name)}</td><td>${esc(a.role)}</td>
       <td class="${a.rc.cls}" style="font-weight:700;">${a.rc.display}</td>
     </tr>`).join('');
   }
@@ -274,8 +276,8 @@ function renderAll(){
   } else {
     lsrpEmpty.style.display='none';
     lsrpTbody.innerHTML=lsrpAnomalies.map(a=>`<tr>
-      <td>${a.office}</td><td style="font-weight:600;">${a.name}</td><td>${a.role}</td>
-      <td>${a.total}</td>
+      <td>${esc(a.office)}</td><td style="font-weight:600;">${esc(a.name)}</td><td>${esc(a.role)}</td>
+      <td>${esc(a.total)}</td>
       <td class="${a.lsrpL.cls}" style="font-weight:700;">${a.lsrpL.display}</td>
     </tr>`).join('');
   }

@@ -225,6 +225,8 @@ td{padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap;}
 </div>
 
 <script>
+// board#681：記録から来る字を画面や紙に出す時は、必ずこれを通す（ただの文字として出す）
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 // ════════════════════════════════════════════════════
 //  共通ヘルパー（nagi_system.html と同一実装・localStorageスキーマ互換）
 // ════════════════════════════════════════════════════
@@ -338,7 +340,7 @@ function goTab(name){
 // ════════════════════════════════════════════════════
 function refreshCorpSelect(){
   const sel=document.getElementById('sel-corp');
-  sel.innerHTML='<option value="">── 全法人 ──</option>'+getCorps().map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  sel.innerHTML='<option value="">── 全法人 ──</option>'+getCorps().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
 }
 function onCorpChange(){
   const corpId=document.getElementById('sel-corp').value;
@@ -346,7 +348,7 @@ function onCorpChange(){
   const corps=getCorps();
   officeSel.innerHTML='<option value="">── 全事業所 ──</option>'+getOffices(corpId).map(o=>{
     const c=corps.find(cc=>cc.id===o.corpId);
-    return `<option value="${o.id}">${c?.name||''} / ${o.name}</option>`;
+    return `<option value="${esc(o.id)}">${esc(c?.name||'')} / ${esc(o.name)}</option>`;
   }).join('');
   renderStaffList();
 }
@@ -384,16 +386,16 @@ function renderStaffList(){
       ksaGapCell=`<span style="color:${gapLabel.color};font-weight:600;">${gap>0?'+':''}${gap.toFixed(1)}%</span><br><span style="font-size:0.68rem;color:${gapLabel.color};">${gapLabel.text}</span>`;
     }
     return `<tr>
-      <td>${off?.name||'─'}</td>
-      <td style="font-weight:600;">${s.name}</td>
-      <td><span class="tag">${s.role}</span></td>
+      <td>${esc(off?.name||'─')}</td>
+      <td style="font-weight:600;">${esc(s.name)}</td>
+      <td><span class="tag">${esc(s.role)}</span></td>
       <td>${s.task==null?'─（未実施）':n(s.task)}</td><td>${s.social==null?'─（未実施）':n(s.social)}</td>
       <td style="font-weight:700;">${pm.label}</td>
       <td>${egoAssessed?n(ego.CP):'─'}</td><td>${egoAssessed?n(ego.NP):'─'}</td><td>${egoAssessed?n(ego.A):'─'}</td><td>${egoAssessed?n(ego.FC):'─'}</td><td>${egoAssessed?n(ego.AC):'─'}</td>
       <td>${ksaGapCell}</td>
       <td class="${rc.cls}" style="font-weight:600;">${egoAssessed?rc.display:'─（診断未実施）'}</td>
       <td class="${lsrpL.cls}">${lsrpL.display}</td>
-      <td><button class="btn btn-secondary btn-xs" onclick="openStaffDetail('${s.id}')">詳細</button></td>
+      <td><button class="btn btn-secondary btn-xs" data-a0="${esc(s.id)}" onclick="openStaffDetail(this.dataset.a0)">詳細</button></td>
     </tr>`;
   }).join('');
 }
@@ -412,7 +414,7 @@ function openStaffDetail(staffId){
   document.getElementById('staff-detail-body').innerHTML=`
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
       <div style="font-size:1.8rem;">👤</div>
-      <div><div style="font-weight:700;font-size:1.05rem;">${s.name}</div><div style="font-size:0.78rem;color:var(--sub);">${off?.name||'─'} ／ ${s.role}</div></div>
+      <div><div style="font-weight:700;font-size:1.05rem;">${esc(s.name)}</div><div style="font-size:0.78rem;color:var(--sub);">${esc(off?.name||'─')} ／ ${esc(s.role)}</div></div>
     </div>
     <div class="grid-2">
       <div>
@@ -420,7 +422,7 @@ function openStaffDetail(staffId){
         <div>行動面：${s.task==null?'─（未実施）':n(s.task)} ／ 対人面：${s.social==null?'─（未実施）':n(s.social)}</div>
         <div style="margin-top:6px;">リーダー型：<span style="font-weight:700;">${pm.label}</span>（P:${s.p==null?'─':n(s.p)} M:${s.m==null?'─':n(s.m)}）</div>
         <div style="margin-top:10px;font-size:0.75rem;color:var(--sub);">🔮 エニアグラム</div>
-        <div>${ennLabel(enn)}</div>
+        <div>${esc(ennLabel(enn))}</div>
       </div>
       <div>
         <div style="font-size:0.75rem;color:var(--sub);margin-bottom:6px;">🧠 エゴグラム × RC判定</div>
@@ -429,7 +431,7 @@ function openStaffDetail(staffId){
         <div class="${rc.cls}" style="margin-top:6px;font-weight:700;">${rc.display}</div>`
           : `<div style="color:var(--sub);">─（診断未実施）</div>`}
         <div style="font-size:0.75rem;color:var(--sub);margin-top:10px;">⚠️ LSRP（反社会傾向スコア）</div>
-        <div style="font-size:1.4rem;font-weight:700;" class="${lsrpL.cls}">${s.lsrp?.total||0}</div>
+        <div style="font-size:1.4rem;font-weight:700;" class="${lsrpL.cls}">${esc(s.lsrp?.total||0)}</div>
         <div class="${lsrpL.cls}">${lsrpL.display}</div>
       </div>
     </div>
@@ -441,7 +443,7 @@ function openStaffDetail(staffId){
 // ════════════════════════════════════════════════════
 function openAddStaff(){
   const corpSel=document.getElementById('new-staff-corp');
-  corpSel.innerHTML='<option value="">選択してください</option>'+getCorps().map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  corpSel.innerHTML='<option value="">選択してください</option>'+getCorps().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   document.getElementById('new-staff-office').innerHTML='<option value="">法人を先に選択</option>';
   document.getElementById('new-staff-name').value='';
   openModal('modal-add-staff');
@@ -449,7 +451,7 @@ function openAddStaff(){
 function onNewStaffCorpChange(){
   const corpId=document.getElementById('new-staff-corp').value;
   const sel=document.getElementById('new-staff-office');
-  sel.innerHTML=corpId ? ('<option value="">選択してください</option>'+getOffices(corpId).map(o=>`<option value="${o.id}">${o.name}</option>`).join('')) : '<option value="">法人を先に選択</option>';
+  sel.innerHTML=corpId ? ('<option value="">選択してください</option>'+getOffices(corpId).map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')) : '<option value="">法人を先に選択</option>';
 }
 function confirmAddStaff(){
   const corpId=document.getElementById('new-staff-corp').value;
@@ -506,7 +508,7 @@ function drawCross(containerId, points, opts){
     if(p.label){
       const lx=Math.min(Math.max(px,PX+4),W-PX-4);
       const ly=Math.max(py-8,PY+12);
-      s+=`<text x="${lx}" y="${ly}" text-anchor="middle" fill="#e8eaf0" font-size="8.5">${p.label}</text>`;
+      s+=`<text x="${lx}" y="${ly}" text-anchor="middle" fill="#e8eaf0" font-size="8.5">${esc(p.label)}</text>`;
     }
   });
   s+=`</svg>`;
@@ -671,16 +673,16 @@ function renderCandidates(){
   empty.style.display='none';
   tbody.innerHTML=list.map((c,i)=>{
     const blMatch=checkBlacklist(c.name);
-    const blWarn=blMatch?`<span title="過去に不採用歴あり（${blMatch.rejectDate}）" style="color:var(--danger);font-weight:700;">⚠️ </span>`:'';
+    const blWarn=blMatch?`<span title="過去に不採用歴あり（${esc(blMatch.rejectDate)}）" style="color:var(--danger);font-weight:700;">⚠️ </span>`:'';
     const eg=c.egogram||{};
     return `<tr${blMatch?' style="background:rgba(198,40,40,0.08);"':''}>
-      <td style="font-size:0.75rem;color:var(--sub);">${(c.savedAt||'').slice(0,10)}</td>
-      <td>${c.corp||''}</td><td>${c.office||''}</td>
-      <td style="font-weight:600;">${blWarn}${c.name||''}</td>
-      <td>${normalizeLabel(c.lsrpLevelShort)||'─'}</td>
-      <td>${normalizeLabel(c.rcShort)||'─'}</td>
-      <td>${eg.CP??'─'}</td><td>${eg.NP??'─'}</td><td>${eg.A??'─'}</td><td>${eg.FC??'─'}</td><td>${eg.AC??'─'}</td>
-      <td style="font-size:0.75rem;">${c.ennTop1||''}</td>
+      <td style="font-size:0.75rem;color:var(--sub);">${esc((c.savedAt||'').slice(0,10))}</td>
+      <td>${esc(c.corp||'')}</td><td>${esc(c.office||'')}</td>
+      <td style="font-weight:600;">${blWarn}${esc(c.name||'')}</td>
+      <td>${esc(normalizeLabel(c.lsrpLevelShort)||'─')}</td>
+      <td>${esc(normalizeLabel(c.rcShort)||'─')}</td>
+      <td>${esc(eg.CP??'─')}</td><td>${esc(eg.NP??'─')}</td><td>${esc(eg.A??'─')}</td><td>${esc(eg.FC??'─')}</td><td>${esc(eg.AC??'─')}</td>
+      <td style="font-size:0.75rem;">${esc(c.ennTop1||'')}</td>
       <td style="white-space:nowrap;">
         <button class="btn btn-primary btn-xs" onclick="openHireCandidate(${i})">✅ 採用</button>
         <button class="btn btn-secondary btn-xs" onclick="holdCandidate(${i})">⏸ 保留</button>
@@ -700,7 +702,7 @@ function openHireCandidate(idx){
   document.getElementById('hire-candidate-idx').value=idx;
   document.getElementById('hire-candidate-name').textContent=c.name||'';
   const corpSel=document.getElementById('hire-corp');
-  corpSel.innerHTML='<option value="">選択してください</option>'+getCorps().map(corp=>`<option value="${corp.id}">${corp.name}</option>`).join('');
+  corpSel.innerHTML='<option value="">選択してください</option>'+getCorps().map(corp=>`<option value="${esc(corp.id)}">${esc(corp.name)}</option>`).join('');
   document.getElementById('hire-office').innerHTML='<option value="">法人を先に選択</option>';
   const matchCorp=getCorps().find(corp=>corp.name===c.corp);
   if(matchCorp){
@@ -714,7 +716,7 @@ function openHireCandidate(idx){
 function onHireCorpChange(){
   const corpId=document.getElementById('hire-corp').value;
   const sel=document.getElementById('hire-office');
-  sel.innerHTML=corpId ? ('<option value="">選択してください</option>'+getOffices(corpId).map(o=>`<option value="${o.id}">${o.name}</option>`).join('')) : '<option value="">法人を先に選択</option>';
+  sel.innerHTML=corpId ? ('<option value="">選択してください</option>'+getOffices(corpId).map(o=>`<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')) : '<option value="">法人を先に選択</option>';
 }
 function confirmHire(){
   const idx=parseInt(document.getElementById('hire-candidate-idx').value);

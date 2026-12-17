@@ -170,7 +170,7 @@ function renderPersonSelect() {
   const roster = loadRoster();
   const sel = document.getElementById('person-select');
   sel.innerHTML = '<option value="">（選択してください）</option>' +
-    roster.map(p => `<option value="${p.name}">${p.name}</option>`).join('');
+    roster.map(p => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`).join('');
   if (currentPerson) sel.value = currentPerson;
 }
 
@@ -259,7 +259,7 @@ function renderOMaterial() {
   if (!currentPerson) { box.textContent = ''; return; }
   const materials = findOMaterial(currentPerson);
   if (materials.length === 0) {
-    box.innerHTML = `<span class="tag-nodata">${currentPerson}さんのO材料なし（職員台帳・TA・PMに見つかりませんでした）。無理に紐付けていません。</span>`;
+    box.innerHTML = `<span class="tag-nodata">${escapeHtml(currentPerson)}さんのO材料なし（職員台帳・TA・PMに見つかりませんでした）。無理に紐付けていません。</span>`;
     return;
   }
   box.innerHTML = 'O材料：' + materials.map(m => m.label).join('・') + ' が見つかりました（自動紐付け・正規化した緩い一致）。';
@@ -339,9 +339,7 @@ function renderSoapResult(soap) {
 }
 
 function escapeHtml(s) {
-  const div = document.createElement('div');
-  div.textContent = s;
-  return div.innerHTML;
+  return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
 // 柴山さん実機指摘対応（2026-08-15）：「AIの見立てが前回とあまり変わらなければ、AIを押さずに保存したい」

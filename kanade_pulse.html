@@ -188,6 +188,8 @@
 </div>
 
 <script>
+// board#681：記録から来る字を画面や紙に出す時は、必ずこれを通す（ただの文字として出す）
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 // ═══════════════════════════════════════════════
 // データ層
 // 施設・職員マスタは既存の奏・勤務表自動作成ツール（kanade_shift.html）のデータを
@@ -234,7 +236,7 @@ function populateFacilitySelect(selectId) {
   const sel = document.getElementById(selectId);
   const current = sel.value;
   sel.innerHTML = facilities.length
-    ? facilities.map(f => `<option value="${f.id}">${f.name}</option>`).join('')
+    ? facilities.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')
     : '<option value="">（施設未登録・先にkanade_shift.htmlで登録してください）</option>';
   if (facilities.some(f => f.id === current)) sel.value = current;
 }
@@ -243,7 +245,7 @@ function populateStaffSelect(selectId, facilityId) {
   const sel = document.getElementById(selectId);
   const list = staffList.filter(s => s.facilityId === facilityId);
   sel.innerHTML = list.length
-    ? list.map(s => `<option value="${s.id}">${s.name}（${s.role}）</option>`).join('')
+    ? list.map(s => `<option value="${esc(s.id)}">${esc(s.name)}（${esc(s.role)}）</option>`).join('')
     : '<option value="">（職員未登録）</option>';
 }
 
@@ -300,13 +302,13 @@ function renderHistory() {
   const weatherEmoji = { '晴れ':'☀️', '曇り':'☁️', '雨':'🌧️' };
   const rows = list.slice().reverse().map(e => `
     <tr>
-      <td>${e.month}</td>
-      <td>${weatherEmoji[e.mood]||''} ${e.mood}</td>
-      <td>${weatherEmoji[e.relationship]||''} ${e.relationship}</td>
+      <td>${esc(e.month)}</td>
+      <td>${weatherEmoji[e.mood]||''} ${esc(e.mood)}</td>
+      <td>${weatherEmoji[e.relationship]||''} ${esc(e.relationship)}</td>
     </tr>`).join('');
   area.innerHTML = `
     <div class="section">
-      <div class="section-title">${staff ? staff.name : ''} — 回答履歴（${list.length}件）</div>
+      <div class="section-title">${esc(staff ? staff.name : '')} — 回答履歴（${list.length}件）</div>
       <table class="calc-table">
         <tr><th>対象月</th><th>Q1：調子</th><th>Q2：人間関係</th></tr>
         ${rows}
@@ -368,15 +370,15 @@ function renderAlerts() {
     const alerts = detectPulseAlerts(s.id, asOfMonth);
     if (alerts.length) {
       rows.push(`<tr>
-        <td>${s.name}（${s.role}）</td>
-        <td class="result-warn" style="border-radius:0;">⚠ ${s.name}さんのコンディション低下・早期の1on1を推奨<br><span style="font-size:11px;">${alerts.join('<br>')}</span></td>
+        <td>${esc(s.name)}（${esc(s.role)}）</td>
+        <td class="result-warn" style="border-radius:0;">⚠ ${esc(s.name)}さんのコンディション低下・早期の1on1を推奨<br><span style="font-size:11px;">${alerts.map(a => esc(a)).join('<br>')}</span></td>
       </tr>`);
     }
   });
 
   area.innerHTML = `
     <div class="section">
-      <div class="section-title">${facility ? facility.name : ''} — アラート一覧（${rows.length}件）</div>
+      <div class="section-title">${esc(facility ? facility.name : '')} — アラート一覧（${rows.length}件）</div>
       <div class="note">前月比での「晴れ→曇り」等の悪化、または2か月以上の未回答継続を検知しています（判定基準日：${asOfMonth}）。</div>
       ${rows.length ? `
       <table class="calc-table">

@@ -248,6 +248,8 @@
 </div>
 
 <script>
+// board#681：記録から来る字を画面や紙に出す時は、必ずこれを通す（ただの文字として出す）
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 // ═══════════════════════════════════════════════
 // データ層
 // 施設・職員マスタはkanade_shift.htmlのlocalStorageキーを読み取り専用で参照する
@@ -367,7 +369,7 @@ function renderSabikanAlert(staffId) {
   if (statusData && statusData.text) {
     const updatedStr = new Date(statusData.updatedAt).toLocaleDateString('ja-JP');
     const daysText = daysLeft >= 0 ? `期限まであと${daysLeft}日` : `期限を${Math.abs(daysLeft)}日超過`;
-    area.innerHTML = `<div class="section" style="background:var(--card2, #f0f4f8);"><strong>🔵対応中：${statusData.text}</strong><div class="note" style="margin-top:4px;">${daysText}（期限：${deadlineStr}）／状況の更新日：${updatedStr}</div></div>`;
+    area.innerHTML = `<div class="section" style="background:var(--card2, #f0f4f8);"><strong>🔵対応中：${esc(statusData.text)}</strong><div class="note" style="margin-top:4px;">${daysText}（期限：${deadlineStr}）／状況の更新日：${updatedStr}</div></div>`;
     return;
   }
 
@@ -476,7 +478,7 @@ function populateFacilitySelect(selectId) {
   const sel = document.getElementById(selectId);
   const current = sel.value;
   sel.innerHTML = facilities.length
-    ? facilities.map(f => `<option value="${f.id}">${f.name}</option>`).join('')
+    ? facilities.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')
     : '<option value="">（施設未登録・先にkanade_shift.htmlで登録してください）</option>';
   if (facilities.some(f => f.id === current)) sel.value = current;
 }
@@ -484,7 +486,7 @@ function populateStaffSelect(selectId, facilityId) {
   const sel = document.getElementById(selectId);
   const list = staffList.filter(s => s.facilityId === facilityId);
   sel.innerHTML = list.length
-    ? list.map(s => `<option value="${s.id}">${s.name}（${s.role}）</option>`).join('')
+    ? list.map(s => `<option value="${esc(s.id)}">${esc(s.name)}（${esc(s.role)}）</option>`).join('')
     : '<option value="">（職員未登録）</option>';
 }
 
@@ -503,7 +505,7 @@ function onOneOnOneStaffChange() {
   const list = staffId ? loadOneOnOne(staffId) : [];
   if (list.length) {
     const prev = list[list.length - 1];
-    prevArea.innerHTML = `<div class="prev-will-box">📌 前回（${prev.date}）のWill（決めたネクストアクション）：<br>${(prev.will||'（未記入）').replace(/\n/g,'<br>')}</div>`;
+    prevArea.innerHTML = `<div class="prev-will-box">📌 前回（${esc(prev.date)}）のWill（決めたネクストアクション）：<br>${esc(prev.will||'（未記入）').replace(/\n/g,'<br>')}</div>`;
   } else {
     prevArea.innerHTML = '';
   }
@@ -541,11 +543,11 @@ function renderOneOnOneHistory() {
   if (!list.length) { area.innerHTML = '<div class="section"><div class="empty-state">この職員の1on1記録はまだありません</div></div>'; return; }
   const cards = list.slice().reverse().map(e => `
     <div class="item-card">
-      <div class="item-card-header"><span class="item-date">${e.date}</span></div>
-      <div><span class="grow-label">G</span>${(e.goal||'').replace(/\n/g,'<br>')}</div>
-      <div style="margin-top:6px;"><span class="grow-label">R</span>${(e.reality||'').replace(/\n/g,'<br>')}</div>
-      <div style="margin-top:6px;"><span class="grow-label">O</span>${(e.options||'').replace(/\n/g,'<br>')}</div>
-      <div style="margin-top:6px;"><span class="grow-label">W</span>${(e.will||'').replace(/\n/g,'<br>')}</div>
+      <div class="item-card-header"><span class="item-date">${esc(e.date)}</span></div>
+      <div><span class="grow-label">G</span>${esc(e.goal||'').replace(/\n/g,'<br>')}</div>
+      <div style="margin-top:6px;"><span class="grow-label">R</span>${esc(e.reality||'').replace(/\n/g,'<br>')}</div>
+      <div style="margin-top:6px;"><span class="grow-label">O</span>${esc(e.options||'').replace(/\n/g,'<br>')}</div>
+      <div style="margin-top:6px;"><span class="grow-label">W</span>${esc(e.will||'').replace(/\n/g,'<br>')}</div>
     </div>`).join('');
   area.innerHTML = `<div class="section"><div class="section-title">これまでの1on1記録（${list.length}件）</div>${cards}</div>`;
 }
@@ -590,11 +592,11 @@ function renderOjtHistory() {
   if (!list.length) { area.innerHTML = '<div class="section"><div class="empty-state">この職員のOJT計画はまだありません</div></div>'; return; }
   const cards = list.slice().reverse().map(e => `
     <div class="item-card">
-      <div class="item-card-header"><span class="item-date">${e.date}</span></div>
-      <div><b>目的：</b>${(e.purpose||'').replace(/\n/g,'<br>')}</div>
-      <div style="margin-top:6px;"><b>到達基準：</b>${(e.criteria||'').replace(/\n/g,'<br>')}</div>
-      <div style="margin-top:6px;"><b>手順：</b>${(e.steps||'').replace(/\n/g,'<br>')}</div>
-      <div style="margin-top:6px;"><b>コツ：</b>${(e.tips||'').replace(/\n/g,'<br>')}</div>
+      <div class="item-card-header"><span class="item-date">${esc(e.date)}</span></div>
+      <div><b>目的：</b>${esc(e.purpose||'').replace(/\n/g,'<br>')}</div>
+      <div style="margin-top:6px;"><b>到達基準：</b>${esc(e.criteria||'').replace(/\n/g,'<br>')}</div>
+      <div style="margin-top:6px;"><b>手順：</b>${esc(e.steps||'').replace(/\n/g,'<br>')}</div>
+      <div style="margin-top:6px;"><b>コツ：</b>${esc(e.tips||'').replace(/\n/g,'<br>')}</div>
     </div>`).join('');
   area.innerHTML = `<div class="section"><div class="section-title">これまでのOJT計画（${list.length}件）</div>${cards}</div>`;
 }
@@ -638,10 +640,10 @@ function renderFeedbackHistory() {
   if (!list.length) { area.innerHTML = '<div class="section"><div class="empty-state">この職員のフィードバック記録はまだありません</div></div>'; return; }
   const cards = list.slice().reverse().map(e => `
     <div class="item-card">
-      <div class="item-card-header"><span class="item-date">${e.date}</span></div>
-      <div><span class="grow-label">S</span>${(e.situation||'').replace(/\n/g,'<br>')}</div>
-      <div style="margin-top:6px;"><span class="grow-label">B</span>${(e.behavior||'').replace(/\n/g,'<br>')}</div>
-      <div style="margin-top:6px;"><span class="grow-label">I</span>${(e.impact||'').replace(/\n/g,'<br>')}</div>
+      <div class="item-card-header"><span class="item-date">${esc(e.date)}</span></div>
+      <div><span class="grow-label">S</span>${esc(e.situation||'').replace(/\n/g,'<br>')}</div>
+      <div style="margin-top:6px;"><span class="grow-label">B</span>${esc(e.behavior||'').replace(/\n/g,'<br>')}</div>
+      <div style="margin-top:6px;"><span class="grow-label">I</span>${esc(e.impact||'').replace(/\n/g,'<br>')}</div>
     </div>`).join('');
   area.innerHTML = `<div class="section"><div class="section-title">これまでのフィードバック記録（${list.length}件）</div>${cards}</div>`;
 }
