@@ -462,6 +462,8 @@ const ENNEAGRAM_QUESTIONS = [
 // 状態管理
 // ═══════════════════════════════════════════════
 
+// board#681：受検の一覧の字を画面や紙に出す時は、必ずこれを通す（タグとして扱わせない）
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 let answers = { lsrp: new Array(26).fill(null), egogram: new Array(30).fill(null), enneagram: new Array(90).fill(null) };
 let currentPage = 0;
 let prevPage = 0;
@@ -999,20 +1001,20 @@ function renderRoster() {
     const rcClass   = (r.rcShort === '冷徹' || r.rcShort === '危険') ? 'tag-rc-danger' : (r.rcShort === '停滞' || r.rcShort === '衝動') ? 'tag-rc-warn' : 'tag-nagi';
     const globalIdx = roster.indexOf(r);
     return `<tr style="cursor:pointer;" onclick="viewRosterEntry(${globalIdx})">
-      <td>${r.date || ''}</td>
-      <td>${r.corp || ''}</td>
-      <td>${r.office || ''}</td>
-      <td style="font-weight:600;">${r.name || ''}<br><span style="font-size:0.7rem;color:var(--sub);font-weight:400;">${r.nameKana || ''}</span></td>
-      <td><span class="tag ${lsrpClass}">${r.lsrpLevelShort || ''}</span></td>
-      <td><span class="tag ${rcClass}">${r.rcShort || ''}</span></td>
-      <td style="text-align:center;">${r.egogram?.CP ?? ''}</td>
-      <td style="text-align:center;">${r.egogram?.NP ?? ''}</td>
-      <td style="text-align:center;">${r.egogram?.A ?? ''}</td>
-      <td style="text-align:center;">${r.egogram?.FC ?? ''}</td>
-      <td style="text-align:center;">${r.egogram?.AC ?? ''}</td>
-      <td>${r.ennTop1 || r.enneagram?.top3?.[0]?.name?.split('｜')?.[1] || ''}</td>
-      <td>${r.ennTop2 || r.enneagram?.top3?.[1]?.name?.split('｜')?.[1] || ''}</td>
-      <td>${r.ennTop3 || r.enneagram?.top3?.[2]?.name?.split('｜')?.[1] || ''}</td>
+      <td>${esc(r.date || '')}</td>
+      <td>${esc(r.corp || '')}</td>
+      <td>${esc(r.office || '')}</td>
+      <td style="font-weight:600;">${esc(r.name || '')}<br><span style="font-size:0.7rem;color:var(--sub);font-weight:400;">${esc(r.nameKana || '')}</span></td>
+      <td><span class="tag ${lsrpClass}">${esc(r.lsrpLevelShort || '')}</span></td>
+      <td><span class="tag ${rcClass}">${esc(r.rcShort || '')}</span></td>
+      <td style="text-align:center;">${esc(r.egogram?.CP ?? '')}</td>
+      <td style="text-align:center;">${esc(r.egogram?.NP ?? '')}</td>
+      <td style="text-align:center;">${esc(r.egogram?.A ?? '')}</td>
+      <td style="text-align:center;">${esc(r.egogram?.FC ?? '')}</td>
+      <td style="text-align:center;">${esc(r.egogram?.AC ?? '')}</td>
+      <td>${esc(r.ennTop1 || r.enneagram?.top3?.[0]?.name?.split('｜')?.[1] || '')}</td>
+      <td>${esc(r.ennTop2 || r.enneagram?.top3?.[1]?.name?.split('｜')?.[1] || '')}</td>
+      <td>${esc(r.ennTop3 || r.enneagram?.top3?.[2]?.name?.split('｜')?.[1] || '')}</td>
       <td><button class="btn btn-danger btn-sm" onclick="event.stopPropagation();deleteEntry(${globalIdx})">削除</button></td>
     </tr>`;
   }).join('');
@@ -1112,23 +1114,23 @@ function viewRosterEntry(idx) {
   const top3 = r.enneagram?.top3 || [];
   const ego = r.egogram || {};
   document.getElementById('roster-detail-content').innerHTML = `
-    <h2 style="margin:0 0 4px;font-size:1.3rem;">${r.name || ''}</h2>
-    <p style="margin:0 0 16px;color:var(--sub);font-size:0.85rem;">${r.nameKana || ''} ／ ${r.corp || ''} ${r.office || ''} ／ ${r.date || ''}</p>
+    <h2 style="margin:0 0 4px;font-size:1.3rem;">${esc(r.name || '')}</h2>
+    <p style="margin:0 0 16px;color:var(--sub);font-size:0.85rem;">${esc(r.nameKana || '')} ／ ${esc(r.corp || '')} ${esc(r.office || '')} ／ ${esc(r.date || '')}</p>
     <hr style="margin-bottom:16px;border-color:var(--border);">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
       <div style="background:var(--bg);border-radius:10px;padding:14px;">
         <div style="font-size:0.75rem;color:var(--sub);margin-bottom:4px;">LSRP判定</div>
-        <div style="font-size:1.1rem;font-weight:700;${lsrpClass}">${r.lsrpLevelShort || '-'}</div>
-        <div style="font-size:0.75rem;color:var(--sub);margin-top:4px;">${r.lsrp?.level || ''}</div>
+        <div style="font-size:1.1rem;font-weight:700;${lsrpClass}">${esc(r.lsrpLevelShort || '-')}</div>
+        <div style="font-size:0.75rem;color:var(--sub);margin-top:4px;">${esc(r.lsrp?.level || '')}</div>
         <div style="font-size:0.68rem;color:var(--sub);margin-top:6px;border-top:1px solid var(--border);padding-top:6px;">
-          一次(冷酷さ・利己的さ): ${r.lsrp?.primary ?? '-'}/16　二次(衝動性): ${r.lsrp?.secondary ?? '-'}/10　合計: ${r.lsrp?.total ?? '-'}/26<br>
+          一次(冷酷さ・利己的さ): ${esc(r.lsrp?.primary ?? '-')}/16　二次(衝動性): ${esc(r.lsrp?.secondary ?? '-')}/10　合計: ${esc(r.lsrp?.total ?? '-')}/26<br>
           判定基準：合計26中 16以上=危険／11以上=要警戒／11未満=安全圏。詳細な読み方はミツメル統合構造定義書§20参照
         </div>
       </div>
       <div style="background:var(--bg);border-radius:10px;padding:14px;">
         <div style="font-size:0.75rem;color:var(--sub);margin-bottom:4px;">RC判定</div>
-        <div style="font-size:1.1rem;font-weight:700;${rcClass}">${r.rcShort || '-'}</div>
-        <div style="font-size:0.75rem;color:var(--sub);margin-top:4px;">RC指標: ${r.rcRaw ?? '-'}</div>
+        <div style="font-size:1.1rem;font-weight:700;${rcClass}">${esc(r.rcShort || '-')}</div>
+        <div style="font-size:0.75rem;color:var(--sub);margin-top:4px;">RC指標: ${esc(r.rcRaw ?? '-')}</div>
         <div style="font-size:0.68rem;color:var(--sub);margin-top:6px;border-top:1px solid var(--border);padding-top:6px;">
           エゴグラムI(自己肯定)=CP+FC・U(他者肯定)=NP+ACから判定：<br>
           冷徹=I&gt;9かつU&lt;5／危険=I&gt;7かつU&lt;5／停滞=I&lt;5かつU&lt;5／衝動=FC&gt;6かつI&lt;5
@@ -1138,12 +1140,12 @@ function viewRosterEntry(idx) {
     <div style="background:var(--bg);border-radius:10px;padding:14px;margin-bottom:12px;">
       <div style="font-size:0.75rem;color:var(--sub);margin-bottom:8px;">エゴグラム</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        ${['CP','NP','A','FC','AC'].map(k => `<div style="text-align:center;flex:1;min-width:44px;"><div style="font-size:0.7rem;color:var(--sub);">${k}</div><div style="font-size:1.2rem;font-weight:700;">${ego[k] ?? '-'}</div></div>`).join('')}
+        ${['CP','NP','A','FC','AC'].map(k => `<div style="text-align:center;flex:1;min-width:44px;"><div style="font-size:0.7rem;color:var(--sub);">${k}</div><div style="font-size:1.2rem;font-weight:700;">${esc(ego[k] ?? '-')}</div></div>`).join('')}
       </div>
     </div>
     <div style="background:var(--bg);border-radius:10px;padding:14px;">
       <div style="font-size:0.75rem;color:var(--sub);margin-bottom:8px;">エニアグラム Top3</div>
-      ${top3.slice(0,3).map((t,i) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><span style="background:var(--accent);color:#000;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;flex-shrink:0;">${i+1}</span><span style="font-weight:600;">${t.name || ''}</span><span style="color:var(--sub);font-size:0.8rem;margin-left:auto;">${t.score}点</span></div>`).join('') || '<div style="color:var(--sub);">-</div>'}
+      ${top3.slice(0,3).map((t,i) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><span style="background:var(--accent);color:#000;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;flex-shrink:0;">${i+1}</span><span style="font-weight:600;">${esc(t.name || '')}</span><span style="color:var(--sub);font-size:0.8rem;margin-left:auto;">${esc(t.score)}点</span></div>`).join('') || '<div style="color:var(--sub);">-</div>'}
     </div>
     <div style="margin-top:20px;display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;">
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1182,7 +1184,7 @@ function printRosterEntry(idx) {
   if (!r) return;
   const ego = r.egogram || {};
   const top3 = r.enneagram?.top3 || [];
-  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${r.name} 診断結果</title>
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(r.name)} 診断結果</title>
 <style>
   body{font-family:'Hiragino Kaku Gothic Pro','Meiryo',sans-serif;padding:24px;color:#111;font-size:13px;}
   h1{font-size:1.3rem;margin-bottom:4px;}
@@ -1197,19 +1199,19 @@ function printRosterEntry(idx) {
   @media print{button{display:none;} body{padding:0;}}
 </style>
 </head><body>
-<h1>📋 ${r.name} 様 診断結果</h1>
-<p class="meta">${r.nameKana ? r.nameKana + '　' : ''}${r.corp} ${r.office} ／ ${r.date}</p>
+<h1>📋 ${esc(r.name)} 様 診断結果</h1>
+<p class="meta">${esc(r.nameKana ? r.nameKana + '　' : '')}${esc(r.corp)} ${esc(r.office)} ／ ${esc(r.date)}</p>
 <h2>🧠 LSRP ── 対人行動リスク評価</h2>
-<div class="box"><div style="font-size:1.1rem;font-weight:700;">${r.lsrp?.level || r.lsrpLevelShort || '-'}</div>
-<div style="margin-top:6px;font-size:0.82rem;color:#555;">一次: ${r.lsrp?.primary ?? '-'}/16　二次: ${r.lsrp?.secondary ?? '-'}/10　合計: ${r.lsrp?.total ?? '-'}/26</div>
-${r.lsrp?.cause ? `<div style="margin-top:4px;color:#e65100;">${r.lsrp.cause}</div>` : ''}</div>
+<div class="box"><div style="font-size:1.1rem;font-weight:700;">${esc(r.lsrp?.level || r.lsrpLevelShort || '-')}</div>
+<div style="margin-top:6px;font-size:0.82rem;color:#555;">一次: ${esc(r.lsrp?.primary ?? '-')}/16　二次: ${esc(r.lsrp?.secondary ?? '-')}/10　合計: ${esc(r.lsrp?.total ?? '-')}/26</div>
+${r.lsrp?.cause ? `<div style="margin-top:4px;color:#e65100;">${esc(r.lsrp.cause)}</div>` : ''}</div>
 <h2>🧩 エゴグラム</h2>
 <table><tr><th>CP</th><th>NP</th><th>A</th><th>FC</th><th>AC</th><th>I(自己肯定)</th><th>U(他者肯定)</th></tr>
-<tr><td>${ego.CP ?? '-'}</td><td>${ego.NP ?? '-'}</td><td>${ego.A ?? '-'}</td><td>${ego.FC ?? '-'}</td><td>${ego.AC ?? '-'}</td><td>${ego.I ?? '-'}</td><td>${ego.U ?? '-'}</td></tr></table>
+<tr><td>${esc(ego.CP ?? '-')}</td><td>${esc(ego.NP ?? '-')}</td><td>${esc(ego.A ?? '-')}</td><td>${esc(ego.FC ?? '-')}</td><td>${esc(ego.AC ?? '-')}</td><td>${esc(ego.I ?? '-')}</td><td>${esc(ego.U ?? '-')}</td></tr></table>
 <h2>⚠️ RC判定</h2>
-<div class="box"><div style="font-size:1.1rem;font-weight:700;">${r.rcShort || '-'}</div><div style="font-size:0.82rem;color:#555;margin-top:4px;">RC指標: ${r.rcRaw ?? '-'}/10</div></div>
+<div class="box"><div style="font-size:1.1rem;font-weight:700;">${esc(r.rcShort || '-')}</div><div style="font-size:0.82rem;color:#555;margin-top:4px;">RC指標: ${esc(r.rcRaw ?? '-')}/10</div></div>
 <h2>🌐 エニアグラム Top3</h2>
-<div class="box">${top3.slice(0,3).map((t,i) => `<div class="enn-item"><span class="enn-rank">${i+1}</span><span style="font-weight:600;">${t.name}</span><span style="color:#777;margin-left:auto;">${t.score}点</span></div>`).join('') || '-'}</div>
+<div class="box">${top3.slice(0,3).map((t,i) => `<div class="enn-item"><span class="enn-rank">${i+1}</span><span style="font-weight:600;">${esc(t.name)}</span><span style="color:#777;margin-left:auto;">${esc(t.score)}点</span></div>`).join('') || '-'}</div>
 <br><button onclick="window.print()" style="padding:8px 20px;background:#0277bd;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.9rem;">🖨️ 印刷 / PDF保存</button>
 </body></html>`;
   const w = window.open('', '_blank', 'width=700,height=800');

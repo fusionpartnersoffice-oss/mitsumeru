@@ -423,6 +423,8 @@ const KSA_QUESTIONS_FLAT = KSA_CATEGORIES.flatMap(c => c.questions);
 const ROSTER_KEY = 'ta_roster';
 let currentPage = 0;
 let prevPage = 0;
+// board#681：受検の一覧の字を画面や紙に出す時は、必ずこれを通す（タグとして扱わせない）
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 let answers = { task: new Array(8).fill(0), social: new Array(8).fill(0), ksa: new Array(16).fill(0) };
 let lastResult = null;
 
@@ -1053,20 +1055,20 @@ function openDetail(idx) {
   const SL_DESC = { M1:'指示型（具体的な指示・密な監督）', M2:'コーチ型（指示＋支援・動機付け）', M3:'支援型（自律支援・感情サポート）', M4:'委任型（権限委譲・自律経営）' };
   const gapStr = r.ksaGap !== undefined ? (r.ksaGap > 0 ? '+' : '') + r.ksaGap.toFixed(1) + '%' : '─';
   document.getElementById('ta-detail-body').innerHTML = `
-    <div style="font-size:1rem;font-weight:700;margin-bottom:4px;">${r.name || '─'}</div>
-    <div style="font-size:0.78rem;color:var(--sub);margin-bottom:16px;">${r.corp || ''} ／ ${r.office || ''} ／ ${r.role || ''} ／ ${r.date || ''}</div>
+    <div style="font-size:1rem;font-weight:700;margin-bottom:4px;">${esc(r.name || '─')}</div>
+    <div style="font-size:0.78rem;color:var(--sub);margin-bottom:16px;">${esc(r.corp || '')} ／ ${esc(r.office || '')} ／ ${esc(r.role || '')} ／ ${esc(r.date || '')}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
       <div style="background:var(--surface);border-radius:8px;padding:12px;">
         <div style="font-size:0.7rem;color:var(--sub);margin-bottom:4px;">タスク志向</div>
-        <div style="font-size:1.5rem;font-weight:700;color:var(--accent);">${r.task || 0}<span style="font-size:0.75rem;color:var(--sub);"> / 56</span></div>
+        <div style="font-size:1.5rem;font-weight:700;color:var(--accent);">${esc(r.task || 0)}<span style="font-size:0.75rem;color:var(--sub);"> / 56</span></div>
       </div>
       <div style="background:var(--surface);border-radius:8px;padding:12px;">
         <div style="font-size:0.7rem;color:var(--sub);margin-bottom:4px;">ソーシャル志向</div>
-        <div style="font-size:1.5rem;font-weight:700;color:var(--accent2);">${r.social || 0}<span style="font-size:0.75rem;color:var(--sub);"> / 56</span></div>
+        <div style="font-size:1.5rem;font-weight:700;color:var(--accent2);">${esc(r.social || 0)}<span style="font-size:0.75rem;color:var(--sub);"> / 56</span></div>
       </div>
       <div style="background:var(--surface);border-radius:8px;padding:12px;">
         <div style="font-size:0.7rem;color:var(--sub);margin-bottom:4px;">KSA能力スコア</div>
-        <div style="font-size:1.5rem;font-weight:700;color:var(--accent3);">${r.ksa || 0}<span style="font-size:0.75rem;color:var(--sub);"> / 80</span></div>
+        <div style="font-size:1.5rem;font-weight:700;color:var(--accent3);">${esc(r.ksa || 0)}<span style="font-size:0.75rem;color:var(--sub);"> / 80</span></div>
       </div>
       <div style="background:var(--surface);border-radius:8px;padding:12px;">
         <div style="font-size:0.7rem;color:var(--sub);margin-bottom:4px;">KSAギャップ</div>
@@ -1075,10 +1077,10 @@ function openDetail(idx) {
     </div>
     <div style="background:var(--surface);border-radius:8px;padding:12px;margin-bottom:10px;">
       <div style="font-size:0.7rem;color:var(--sub);margin-bottom:6px;">SLステージ判定</div>
-      <div style="font-size:1.1rem;font-weight:700;color:var(--accent);margin-bottom:4px;">${r.slStage || '─'}</div>
+      <div style="font-size:1.1rem;font-weight:700;color:var(--accent);margin-bottom:4px;">${esc(r.slStage || '─')}</div>
       <div style="font-size:0.78rem;color:var(--sub);">${SL_DESC[r.slStage] || ''}</div>
     </div>
-    ${r.memo ? `<div style="background:var(--surface);border-radius:8px;padding:12px;font-size:0.82rem;"><div style="font-size:0.7rem;color:var(--sub);margin-bottom:4px;">メモ</div>${r.memo}</div>` : ''}
+    ${r.memo ? `<div style="background:var(--surface);border-radius:8px;padding:12px;font-size:0.82rem;"><div style="font-size:0.7rem;color:var(--sub);margin-bottom:4px;">メモ</div>${esc(r.memo)}</div>` : ''}
   `;
   document.getElementById('modal-ta-detail').style.display = 'flex';
 }
@@ -1136,7 +1138,7 @@ function populateFilters() {
   const corps = [...new Set(roster.map(r => r.corp).filter(Boolean))].sort();
   const corpSel = document.getElementById('filter-corp');
   const curCorp = corpSel.value;
-  corpSel.innerHTML = '<option value="">法人: すべて</option>' + corps.map(c => `<option value="${c}"${c===curCorp?' selected':''}>${c}</option>`).join('');
+  corpSel.innerHTML = '<option value="">法人: すべて</option>' + corps.map(c => `<option value="${esc(c)}"${c===curCorp?' selected':''}>${esc(c)}</option>`).join('');
   populateOfficeFilter(curCorp);
 }
 
@@ -1145,7 +1147,7 @@ function populateOfficeFilter(corpFilter) {
   const offices = [...new Set(roster.filter(r => !corpFilter || r.corp === corpFilter).map(r => r.office).filter(Boolean))].sort();
   const offSel = document.getElementById('filter-office');
   const curOff = offSel.value;
-  offSel.innerHTML = '<option value="">事業所: すべて</option>' + offices.map(o => `<option value="${o}"${o===curOff?' selected':''}>${o}</option>`).join('');
+  offSel.innerHTML = '<option value="">事業所: すべて</option>' + offices.map(o => `<option value="${esc(o)}"${o===curOff?' selected':''}>${esc(o)}</option>`).join('');
 }
 
 function onFilterCorpChange() {
@@ -1175,16 +1177,16 @@ function renderRoster() {
     const gapStr = r.ksaGap !== undefined ? (r.ksaGap > 0 ? '+' : '') + r.ksaGap.toFixed(1) + '%' : '─';
     const gapCls = r.ksaGap >= 20 ? 'color:var(--danger)' : r.ksaGap >= 10 ? 'color:var(--warn)' : 'color:var(--accent2)';
     return `<tr>
-      <td>${r.date || ''}</td>
-      <td>${r.corp || ''}</td>
-      <td>${r.office || ''}</td>
-      <td style="font-weight:600;">${r.name || ''}</td>
-      <td><span style="font-size:0.68rem;color:var(--sub);">${r.role || ''}</span></td>
-      <td style="color:var(--accent);">${r.task || 0}/56</td>
-      <td style="color:var(--accent2);">${r.social || 0}/56</td>
-      <td style="color:var(--accent3);">${r.ksa || 0}/80</td>
+      <td>${esc(r.date || '')}</td>
+      <td>${esc(r.corp || '')}</td>
+      <td>${esc(r.office || '')}</td>
+      <td style="font-weight:600;">${esc(r.name || '')}</td>
+      <td><span style="font-size:0.68rem;color:var(--sub);">${esc(r.role || '')}</span></td>
+      <td style="color:var(--accent);">${esc(r.task || 0)}/56</td>
+      <td style="color:var(--accent2);">${esc(r.social || 0)}/56</td>
+      <td style="color:var(--accent3);">${esc(r.ksa || 0)}/80</td>
       <td><span style="${gapCls}">${gapStr}</span></td>
-      <td><span class="tag tag-${r.slStage}">${r.slStage || '─'}</span></td>
+      <td><span class="tag tag-${esc(r.slStage)}">${esc(r.slStage || '─')}</span></td>
       <td style="white-space:nowrap;">
         <button class="btn btn-primary btn-sm" style="font-size:0.65rem;padding:3px 8px;margin-right:3px;" onclick="openDetail(${gi})">詳細</button>
         <button class="btn btn-secondary btn-sm" style="font-size:0.65rem;padding:3px 8px;margin-right:3px;" onclick="openEdit(${gi})">編集</button>
