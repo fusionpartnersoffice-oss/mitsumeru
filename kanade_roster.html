@@ -437,13 +437,14 @@ function markStaffDeleted(ids){
   saveResults(getResults().filter(r=>!ids.includes(r.staffId)));
 }
 function deleteCorp(id){
-  if(!confirm('この法人と紐づく事業所・職員データも削除されます。削除しますか？')) return;
+  if(!confirm('この法人と、紐づく事業所・職員台帳の職員（受検の結果も）を削除します。元に戻せません。凪に入っている職員の名前・財務・営業の記録は残ります。受検の結果が残ることもあります（どちらも羅針盤の人数には入りません）。削除しますか？')) return;
   const gone=getRoster().filter(s=>s.corpId===id).map(s=>s.id);
   save('nagi_corps',getCorps().filter(c=>c.id!==id));
   save('nagi_offices',getAllOffices().filter(o=>o.corpId!==id));
   saveRoster(getRoster().filter(s=>s.corpId!==id));
   markStaffDeleted(gone);
   renderCorpsList();
+  renderOfficesList();   // board#676：消した法人の事業所を、事業所の一覧からもその場で消す
   refreshCorpSelect();
   onCorpChange();
   refreshOfficeCorpSelect();
@@ -473,7 +474,7 @@ function addOffice(){
   onCorpChange();
 }
 function deleteOffice(id){
-  if(!confirm('この事業所のデータを削除しますか？')) return;
+  if(!confirm('この事業所と、職員台帳の職員（受検の結果も）を削除します。元に戻せません。凪に入っている職員の名前・財務・営業の記録は残ります。受検の結果が残ることもあります（どちらも羅針盤の人数には入りません）。削除しますか？')) return;
   const gone=getRoster().filter(s=>s.officeId===id).map(s=>s.id);   // board#648 の4
   save('nagi_offices',getAllOffices().filter(o=>o.id!==id));
   saveRoster(getRoster().filter(s=>s.officeId!==id));

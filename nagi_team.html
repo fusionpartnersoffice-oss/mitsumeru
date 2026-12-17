@@ -135,7 +135,12 @@ function getAllOffices(){ return load('nagi_offices'); }
 function getOffices(corpId){ const a=getAllOffices(); return corpId?a.filter(o=>o.corpId===corpId):a; }
 function getAllStaff(){ return load('nagi_staff'); }
 function getStaffByOffice(oid){ return getAllStaff().filter(s=>s.officeId===oid); }
-function getStaffByCorp(cid){ return getAllStaff().filter(s=>s.corpId===cid); }
+// board#676（柴山さん 12/17 16:04「残します。今はBで。」）：今の職員。事業所・法人の番号があるのに一覧に無い人（職員台帳で法人・事業所を消した後に残った人）は入れない。
+// 番号が空の人は入れる。記録は消さない・書き換えない。羅針盤と AI へ送る人数にだけ使う
+function getCurrentStaff(){
+  const corpIds=new Set(getCorps().map(c=>c.id)), officeIds=new Set(getAllOffices().map(o=>o.id));
+  return getAllStaff().filter(s=>s&&(!s.corpId||corpIds.has(s.corpId))&&(!s.officeId||officeIds.has(s.officeId)));
+}
 
 // ════════════════════════════════════════════════════
 //  RC・LSRP判定：既存ロジックを継承し、ラベル・reason文言のみ支援的表現に刷新
@@ -208,7 +213,7 @@ function onOfficeChange(){ renderAll(); }
 function currentStaffScope(){
   const corpId=document.getElementById('sel-corp').value;
   const oid=document.getElementById('sel-office').value;
-  return oid ? getStaffByOffice(oid) : corpId ? getStaffByCorp(corpId) : getAllStaff();
+  return oid ? getStaffByOffice(oid) : getCurrentStaff().filter(s=>!corpId||s.corpId===corpId);
 }
 
 // ════════════════════════════════════════════════════
