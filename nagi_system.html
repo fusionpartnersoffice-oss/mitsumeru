@@ -227,6 +227,8 @@ tr:hover td{background:rgba(79,195,247,0.03);}
     <button class="btn btn-secondary btn-sm" onclick="openModal('modal-bulk-import')">📥 手動インポート</button>
     <button class="btn btn-secondary btn-sm" onclick="openModal('modal-data')">⚙ データ管理</button>
     <button class="btn btn-secondary btn-sm" onclick="exportNagiToVault()" title="この端末に保存されている凪のデータをMarkdownファイルとして書き出します">📤 Vaultへ書き出す</button>
+    <button class="btn btn-secondary btn-sm" onclick="document.getElementById('nagi-restore-file').click()" title="「Vaultへ書き出す」で作ったファイルから、法人・事業所・財務・営業のうち、今無い物だけを足します">📂 書き出したファイルを読み込む</button>
+    <input type="file" id="nagi-restore-file" style="display:none" onchange="importNagiFile(this)">
     <button class="btn btn-warn btn-sm" onclick="loadSample()">📊 サンプル</button>
     <button class="btn btn-secondary btn-sm" id="nagi-api-btn" onclick="nagiSetApiKey()">🔑 API</button>
     <button class="btn btn-primary btn-sm" onclick="openNagiAdvice()" style="background:linear-gradient(135deg,#7b61ff,#4fc3f7);border:none;">🤖 AI経営アドバイス</button>
@@ -3678,6 +3680,122 @@ function exportNagiToVault(){
   URL.revokeObjectURL(url);
 
   alert(`書き出しました（${keys.length}件のデータ）。\nダウンロードフォルダに保存された「凪システム_データ書き出し_${dateStr}.md」を、Obsidian Vaultの好きな場所へ移動してください。`);
+}
+
+// ════════════════════════════════════════════════════
+//  書き出したファイルの読み込み（board#680・柴山さん 12/17 16:19「はい、読み込むボタンを作ってください。」）
+//  戻すのは法人・事業所・財務・営業だけ。今ある行は変えず、無い物だけを足す。職員などは、ファイルにあっても読まない
+// ════════════════════════════════════════════════════
+const NAGI_RESTORE_KEYS=['nagi_corps','nagi_offices','nagi_fin','nagi_pipe'];
+
+// ファイルの字 → 4つの表。おかしい所があれば理由を投げる（何も書かない）
+function parseNagiExport(text){
+  const s=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+  if(!s.startsWith('# 凪システム データ書き出し')) throw new Error('凪の「📤 Vaultへ書き出す」で作ったファイルではありません。');
+  const lines=s.split('\n');
+  if(!s.endsWith('\n```')||lines.filter(l=>l==='```json').length!==lines.filter(l=>l==='```').length) throw new Error('ファイルが途中で切れているか、形が変わっています。');
+  const out={};
+  NAGI_RESTORE_KEYS.forEach(k=>{
+    const heads=lines.filter(l=>l.trim()===`## ${k}`).length;
+    if(!heads){ out[k]=[]; return; }
+    const m=s.match(new RegExp('^## '+k+'[ \\t]*\\n+```json\\n([\\s\\S]*?)\\n```$','m'));
+    if(heads>1||!m) throw new Error(`${k} の所の形が変わっています。`);
+    let rows; try{ rows=JSON.parse(m[1]); }catch{ throw new Error(`${k} の中身が壊れています。`); }
+    if(!Array.isArray(rows)) throw new Error(`${k} の中身が一覧の形ではありません。`);
+    const ids={nagi_corps:['id'],nagi_offices:['id','corpId']}[k]||['officeId'], named=k==='nagi_corps'||k==='nagi_offices';
+    rows.forEach((r,i)=>{
+      const at=`${k} の ${i+1} 行目`;
+      if(!r||typeof r!=='object'||Array.isArray(r)) throw new Error(`${at}の形が正しくありません。`);
+      // 番号は画面のボタンの中に入るので、uid()・サンプル・デモの番号で使う字だけを通す
+      ids.forEach(f=>{ if(typeof r[f]!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(r[f])) throw new Error(`${at}の番号（${f}）が無いか、使えない字が入っています。`); });
+      if(named&&(typeof r.name!=='string'||!r.name.trim())) throw new Error(`${at}に名前がありません。`);
+      // 名前などをそのまま画面へ出す所があるので、タグの始まりになる字は通さない
+      if(JSON.stringify(r).includes('<')) throw new Error(`${at}に、使えない字「<」が入っています。`);
+    });
+    if(named&&new Set(rows.map(r=>r.id)).size!==rows.length) throw new Error(`${k} に、同じ番号の行が2つあります。`);
+    out[k]=rows;
+  });
+  if(!out.nagi_corps.length&&!out.nagi_offices.length) throw new Error('ファイルに法人も事業所も入っていません。');
+  return out;
+}
+
+// 今のデータ（cur）に無い物だけを選ぶ。cur は変えない
+function planNagiRestore(file,cur){
+  const add={nagi_corps:[],nagi_offices:[],nagi_fin:[],nagi_pipe:[]}, have={nagi_corps:0,nagi_offices:0,nagi_fin:0,nagi_pipe:0}, lost={nagi_corps:0,nagi_offices:0,nagi_fin:0,nagi_pipe:0};
+  const same=(a,b)=>String(a||'').trim()===String(b||'').trim();
+  // 法人：同じ番号 → 同じ名前の順に今ある物を探し、無ければ足す。corpTo＝ファイルの番号 → 使う番号
+  const corpTo=new Map(cur.nagi_corps.filter(Boolean).map(c=>[c.id,c.id]));
+  file.nagi_corps.forEach(c=>{
+    if(corpTo.has(c.id)){ have.nagi_corps++; return; }
+    const hit=cur.nagi_corps.find(x=>x&&same(x.name,c.name));
+    corpTo.set(c.id,hit?hit.id:c.id);
+    if(hit) have.nagi_corps++; else add.nagi_corps.push(c);
+  });
+  // 事業所：上で決まった法人の中で同じように探す。同じ番号が別の法人にある時は足さない
+  const officeTo=new Map(cur.nagi_offices.filter(Boolean).map(o=>[o.id,o.id])), clash=new Set();
+  file.nagi_offices.forEach(o=>{
+    const corpId=corpTo.get(o.corpId);
+    if(!corpId){ lost.nagi_offices++; return; }
+    const mine=cur.nagi_offices.filter(x=>x&&x.corpId===corpId);
+    const hit=mine.find(x=>x.id===o.id)||mine.find(x=>same(x.name,o.name));
+    if(hit){ officeTo.set(o.id,hit.id); have.nagi_offices++; return; }
+    if(officeTo.has(o.id)){ clash.add(o.id); lost.nagi_offices++; return; }
+    officeTo.set(o.id,o.id); add.nagi_offices.push({...o,corpId});
+  });
+  // 財務・営業：上で決まった事業所へつなぐ。もう行があれば飛ばす
+  ['nagi_fin','nagi_pipe'].forEach(k=>{
+    const used=new Set(cur[k].filter(Boolean).map(r=>r.officeId));
+    file[k].forEach(r=>{
+      const officeId=clash.has(r.officeId)?null:officeTo.get(r.officeId);
+      if(!officeId){ lost[k]++; return; }
+      if(used.has(officeId)){ have[k]++; return; }
+      used.add(officeId); add[k].push({...r,officeId});
+    });
+  });
+  return {add,have,lost};
+}
+
+async function importNagiFile(input){
+  const f=input.files&&input.files[0];
+  input.value='';   // 同じファイルを続けて選んでも動くようにする
+  if(!f) return;
+  const stop=why=>alert(`読み込めませんでした。何も変えていません。\n\n理由：${why}`);
+  let file; try{ file=parseNagiExport(await f.text()); }catch(e){ stop(e.message||'ファイルを開けませんでした。'); return; }
+
+  const raw=()=>NAGI_RESTORE_KEYS.map(k=>localStorage.getItem(k));
+  const before=raw(), cur={};
+  for(const [i,k] of NAGI_RESTORE_KEYS.entries()){
+    try{ cur[k]=JSON.parse(before[i]||'[]'); }catch{ cur[k]=null; }
+    if(!Array.isArray(cur[k])){ stop(`今この端末にある ${k} が読めないため、足せません。`); return; }
+  }
+  const {add,have,lost}=planNagiRestore(file,cur);
+  const cnt=o=>`法人 ${o.nagi_corps}件・事業所 ${o.nagi_offices}件・財務 ${o.nagi_fin}件・営業 ${o.nagi_pipe}件`;
+  const skipped=`すでにあるので飛ばす物：${cnt(have)}`+(NAGI_RESTORE_KEYS.some(k=>lost[k])?`\nつなぐ先の法人・事業所が決まらないので飛ばす物：${cnt(lost)}`:'');
+  const staffNote='職員は読み込みません。職員台帳から入れ直してください。';
+  const targets=NAGI_RESTORE_KEYS.filter(k=>add[k].length);
+  if(!targets.length){ alert(`足す物はありませんでした。何も変えていません。\n\n${skipped}\n\n${staffNote}`); return; }
+
+  const names=a=>a.length?'\n'+a.slice(0,5).map(x=>`・${x.name.replace(/\s+/g,' ').trim()}`).join('\n')+(a.length>5?`\n・ほか ${a.length-5}件`:''):' なし';
+  if(!confirm(`ファイルにあって、今この端末に無い物だけを足します。\n今ある物は変わりません。前に消した法人・事業所も、ファイルにあれば戻ります。\n\n【足す法人】${names(add.nagi_corps)}\n【足す事業所】${names(add.nagi_offices)}\n【足す財務】${add.nagi_fin.length}件\n【足す営業】${add.nagi_pipe.length}件\n\n${skipped}\n\n${staffNote}\n\n足しますか？`)) return;
+  if(raw().some((v,i)=>v!==before[i])){ stop('確認している間に、ほかの画面でデータが変わりました。もう一度読み込んでください。'); return; }
+
+  try{ targets.forEach(k=>save(k,[...cur[k],...add[k]])); }
+  catch(e){
+    // 途中で書けなければ、4つとも元に戻す
+    try{ NAGI_RESTORE_KEYS.forEach((k,i)=>{ if(localStorage.getItem(k)===before[i]) return; if(before[i]===null) localStorage.removeItem(k); else localStorage.setItem(k,before[i]); }); }
+    catch{ alert('保存に失敗し、元に戻すこともできませんでした。画面を閉じずに、運営へお問い合わせください。'); return; }
+    stop('この端末に保存できませんでした（空きが足りない時などに起きます）。途中まで書いた分は元に戻しました。'); return;
+  }
+  // 画面も合わせる（board#677 と同じ所）
+  renderCorpsList();
+  refreshCorpSelector();
+  renderOfficesList();
+  refreshOfficeSelectors();
+  renderCorpDashboard();
+  renderOfficeDashboard();
+  renderCompass();
+  showUnlinkedScoreNotice();
+  alert(`✅ 読み込みました。\n\n足した物：${cnt(Object.fromEntries(NAGI_RESTORE_KEYS.map(k=>[k,add[k].length])))}\n${skipped.replace(/飛ばす物/g,'飛ばした物')}\n\n${staffNote}`);
 }
 
 // ════════════════════════════════════════════════════
