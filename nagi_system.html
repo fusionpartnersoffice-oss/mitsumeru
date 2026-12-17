@@ -3690,8 +3690,11 @@ const NAGI_RESTORE_KEYS=['nagi_corps','nagi_offices','nagi_fin','nagi_pipe'];
 
 // ファイルの字 → 4つの表。おかしい所があれば理由を投げる（何も書かない）
 function parseNagiExport(text){
-  const s=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
-  if(!s.startsWith('# 凪システム データ書き出し')) throw new Error('凪の「📤 Vaultへ書き出す」で作ったファイルではありません。');
+  const all=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+  // Vault に置くと、Obsidian のプロパティや STATUS の行が先頭に付くことがある。見出しの行から後ろだけを読む
+  const from=all.search(/^# 凪システム データ書き出し/m);
+  if(from<0) throw new Error('凪の「📤 Vaultへ書き出す」で作ったファイルではありません。');
+  const s=all.slice(from);
   const lines=s.split('\n');
   if(!s.endsWith('\n```')||lines.filter(l=>l==='```json').length!==lines.filter(l=>l==='```').length) throw new Error('ファイルが途中で切れているか、形が変わっています。');
   const out={};
