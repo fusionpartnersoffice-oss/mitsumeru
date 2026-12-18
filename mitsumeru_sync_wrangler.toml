@@ -15,6 +15,7 @@ crons = []
 
 [observability]
 enabled = true
+redact_query_string = true
 
 [placement]
 region = "aws:us-east-1"
