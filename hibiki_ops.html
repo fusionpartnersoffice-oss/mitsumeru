@@ -101,6 +101,22 @@ select option{background:var(--card);}
 #tab-standards .standard-card{scroll-margin-top:calc(var(--hdrH,52px) + var(--toolsH,0px) + 8px);}  /* 飛んだ先の題名が上の検索欄に隠れないように */
 .flow-slot{margin:14px 0 4px;font-size:.95rem;font-weight:700;color:var(--accent2,var(--accent));border-bottom:1px solid var(--border);padding-bottom:4px;}
 .flow-item{display:block;width:100%;min-height:44px;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:16px;padding:10px 12px;margin:6px 0;cursor:pointer;font-family:inherit;overflow-wrap:anywhere;}
+/* 手順の流れ図（board#687） */
+.proc-fig{margin:10px 0 4px;padding:12px 0;border:1px solid var(--border);border-radius:10px;background:var(--surface);text-align:center;}
+.proc-fig-ttl{font-size:16px;font-weight:700;line-height:1.5;padding:0 12px 10px;overflow-wrap:anywhere;}
+.proc-fig-none{font-size:16px;line-height:1.6;color:var(--sub);padding:0 12px;}
+.proc-fig svg{display:block;width:100%;max-width:360px;height:auto;margin:0 auto;break-inside:avoid;}
+.proc-fig rect{fill:var(--card);stroke:var(--accent);stroke-width:1.5;}
+.proc-fig text{fill:var(--text);font-size:16px;}
+.proc-fig path{fill:none;stroke:var(--sub);stroke-width:2;}
+@media print{
+  #fos-shell-bottomnav{display:none !important;}  /* 画面の下の案内が、紙の上で箱の字に重なるため */
+  .proc-fig{background:#fff;border-color:#000;}
+  .proc-fig-ttl,.proc-fig-none{color:#000;break-after:avoid;}
+  .proc-fig rect{fill:#fff;stroke:#000;}
+  .proc-fig text{fill:#000;}
+  .proc-fig path{stroke:#000;}
+}
 mark.std-hit{background:#ffe082;color:#1a1a1a;border-radius:2px;}
 .std-reload-note{font-size:.85rem;background:rgba(255,224,130,.12);border:1px solid #ffe082;border-radius:8px;padding:8px 10px;margin-bottom:10px;line-height:1.6;}
 @media (max-width:600px){
@@ -588,6 +604,59 @@ function toggleStd(id) {
   if (stdState.open.has(id)) stdState.open.delete(id); else stdState.open.add(id);
   renderStandards();
 }
+// ═══ 手順の流れ図（board#687・柴山さん 11/15「見てわかる図で」）
+// ④運用手順書の文を1行ずつ箱にして、上から下へ矢印で結ぶ。図は保存しない（開くたびに文から作る）。外へも送らない
+const procFigOpen = new Set();
+function toggleProcFig(id) {
+  if (procFigOpen.has(id)) procFigOpen.delete(id); else procFigOpen.add(id);
+  renderStandards();
+}
+// 手順の文 → 箱の字。行頭の印を外し、空の行（印だけの行も）は飛ばす
+// 「1.5mg」「-5℃」「○○さん」のように、印ではなく中身の字は外さない
+function procSteps(text) {
+  const num = /^(?:[(（][0-9０-９]+[)）]|[0-9０-９]+(?:[-－.．][0-9０-９]+)*[.．、)）](?![0-9０-９])|[0-9]\uFE0F?\u20E3|[\u2460-\u249B\u24EA-\u24FF\u2776-\u2793\u3251-\u325F\u32B1-\u32BF])\s*/;
+  const dot = /^(?:[・•●◆◇■□▪☐▶▷►→⇒➡↓⇓⬇＊*]\uFE0F?|[○◯〇](?![○◯〇])|[-－−–—](?![0-9０-９]))\s*/;
+  return String(text || '').split(/\r\n|\r|\n/).map(line => {
+    let t = line.trim(), numbered = false;
+    for (;;) {
+      const m = t.match(dot) || (!numbered && t.match(num));
+      if (!m) return t.replace(/\s+/g, ' ');
+      if (num.test(t)) numbered = true;
+      t = t.slice(m[0].length);
+    }
+  }).filter(Boolean);
+}
+// 箱の幅に入るように折り返す。英数字の並びは途中で切らず、行の頭に「、。）」などを置かない
+function procWrap(text, max, measure) {
+  const chars = t => t.match(/\P{M}[\p{M}\uFE0F]*(?:\u200D\P{M}[\p{M}\uFE0F]*)*/gu) || [];
+  const toks = (text.match(/[!-~]+|[^!-~]+/g) || []).flatMap(t => /^[!-~]/.test(t) && measure(t) <= max ? [t] : chars(t));
+  const noHead = /^[、。，．,.・：；:;！？!?）)」』】〕〉》ー々〜～…ぁぃぅぇぉっゃゅょァィゥェォッャュョﾞﾟ%％℃]/, noTail = /[（(「『【〔〈《]$/;
+  const lines = []; let cur = [];
+  for (const t of toks) {
+    if (cur.length && measure(cur.join('') + t) > max) {
+      const next = [t];
+      while (cur.length > 1 && (noHead.test(next[0]) || noTail.test(cur[cur.length - 1]))) next.unshift(cur.pop());
+      lines.push(cur.join('').trim()); cur = next;
+    } else cur.push(t);
+  }
+  return lines.concat(cur.join('').trim()).filter(Boolean);
+}
+function procFigHTML(s) {
+  const steps = procSteps(s.procedure);
+  if (steps.length < 2) return '<div class="proc-fig"><div class="proc-fig-none">手順が2行以上あると図になります</div></div>';
+  const W = 320, PAD = 14, LH = 24, ARROW = 28;
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = '16px ' + getComputedStyle(document.body).fontFamily;
+  // 1つの箱を1つのSVGにして積む（印刷で、箱の途中でページが切れないように）
+  return `<div class="proc-fig"><div class="proc-fig-ttl">${esc(s.title)}</div>` + steps.map((step, i) => {
+    const lines = procWrap(step, W - 4 - PAD * 2, t => ctx.measureText(t).width);
+    const top = i ? ARROW : 1, h = lines.length * LH + 20;
+    return `<svg viewBox="0 0 ${W} ${top + h + 1}">` +
+      (i ? `<path d="M${W / 2} 3V${ARROW - 4}M${W / 2 - 6} ${ARROW - 11}l6 7l6 -7"/>` : '') +
+      `<rect x="2" y="${top}" width="${W - 4}" height="${h}" rx="8"/>` +
+      lines.map((l, j) => `<text x="${2 + PAD}" y="${top + 10 + j * LH + 17}">${esc(l)}</text>`).join('') + '</svg>';
+  }).join('') + '</div>';
+}
 function jumpToStd(id) {
   stdState.view = 'list';
   stdState.open.add(id);
@@ -652,6 +721,8 @@ function renderStandards() {
       <div class="standard-field"><b>②運用時期</b>${hl(s.timing || '—')}</div>
       <div class="standard-field"><b>③完了ゴール</b>${hl(s.goal || '—')}</div>
       <div class="standard-field"><b>④運用手順書</b><div style="white-space:pre-wrap;margin-top:2px;">${hl(s.procedure || '—')}</div></div>
+      <button class="hdr-btn" style="margin-bottom:6px;" onclick="toggleProcFig('${s.id}')">${procFigOpen.has(s.id) ? '流れ図を閉じる' : '流れ図を見る'}</button>
+      ${procFigOpen.has(s.id) ? procFigHTML(s) : ''}
       <div class="standard-field"><b>⑤留意事項</b>${hl(s.notes || '—')}</div>
       <div class="standard-field"><b>⑥参考文献・引用</b>${hl(s.references || '—')}</div>
       ${(s.personRefs && s.personRefs.length) ? `<div class="standard-field"><b>個人ルール参照</b>${s.personRefs.map(id => `<span class="person-ref-chip">${esc(lookupPersonAlias(id) || `未検出・ID:${id}`)}</span>`).join('')}</div>` : ''}
