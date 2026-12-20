@@ -51,6 +51,8 @@ h2{font-size:17px;margin-bottom:8px;}
 #text{display:block;resize:none;overflow:hidden;background:#f8fafb;line-height:1.7;}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;}
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);border-top:1px solid var(--border);padding:10px 12px;}
+.bar button{display:block;width:100%;max-width:656px;margin:0 auto 8px;padding:4px 8px;border-color:var(--bad);color:var(--bad);font-size:14px;line-height:1.4;font-weight:700;}
+.bar button span{display:inline-block;}
 .bar a{display:flex;align-items:center;justify-content:center;max-width:656px;min-height:54px;margin:0 auto;background:var(--go);border-color:var(--go);color:#fff;font-weight:700;font-size:17px;text-decoration:none;}
 .bar a:not([href]){background:#dfe4e8;border-color:#dfe4e8;color:#52616f;cursor:default;}
 </style>
@@ -76,7 +78,7 @@ h2{font-size:17px;margin-bottom:8px;}
     <p id="said" class="note" role="status"></p>
   </section>
 </main>
-<div class="bar"><a id="sms" class="btn">ショートメールを開く</a></div>
+<div class="bar"><button id="lack" type="button" hidden></button><a id="sms" class="btn">ショートメールを開く</a></div>
 <script>
 'use strict';
 const KEY = 'hacchu_memo_v1', MAX = 9999;
@@ -284,7 +286,7 @@ function build() {
 function refresh(skip) {
   rows.forEach(r => r.draw(skip));
   const text = makeText(), n = S.items.filter(inText).length, t = $('text');
-  const no = S.items.filter(undecided).map(i => i.name).join('・');
+  const lack = S.items.filter(undecided), no = lack.map(i => i.name).join('・'), m = lack.length;
   $('undecided').textContent = no ? '数が決まっていない物：' + no : '';
   if (t.value !== text) { t.value = text; $('said').textContent = ''; }
   t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px';
@@ -292,13 +294,23 @@ function refresh(skip) {
   $('copy').disabled = !n;
   if (telNo()) $('notel').textContent = '';
   if (n) $('sms').href = telNo() ? smsHref(text) : '#tel'; else $('sms').removeAttribute('href');
+  $('lack').hidden = !m;
+  $('lack').replaceChildren(el('span', {}, '数が決まっていない物が' + m + (m < 10 ? 'つ' : '個') + 'あります'), el('span', {}, '（文に入りません）'));
   $('sms').setAttribute('aria-disabled', !n);
   $('sms').textContent = n ? 'ショートメールを開く（' + n + '品）' : 'ショートメールを開く';
+  fitBar();
 }
+// 下の帯の高さだけ、ページの下を空ける（最後の物が帯に隠れないように）
+function fitBar() {
+  const h = document.querySelector('.bar').offsetHeight + 16 + 'px';
+  document.body.style.paddingBottom = h; document.documentElement.style.scrollPaddingBottom = h;
+}
+addEventListener('resize', fitBar);
 function changed(skip) { save(); refresh(skip); }
 
 for (const [c, label] of [...CATS, ['send', '送る文']]) $('nav').append(el('button', { type: 'button', onclick: () => $('sec-' + c).scrollIntoView() }, label));
 for (const k of ['to', 'tel']) $(k).oninput = e => { S[k] = clean(e.target.value); changed(); };
+$('lack').onclick = () => $('undecided').scrollIntoView({ block: 'center' });
 $('sms').onclick = e => {
   if (!$('sms').hasAttribute('href') || telNo()) return;
   e.preventDefault(); $('notel').textContent = '番号を入れてください';
