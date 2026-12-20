@@ -3778,8 +3778,9 @@ async function importNagiFile(input){
   const targets=NAGI_RESTORE_KEYS.filter(k=>add[k].length);
   if(!targets.length){ alert(`足す物はありませんでした。何も変えていません。\n\n${skipped}\n\n${staffNote}`); return; }
 
+  const backNote=add.nagi_corps.length||add.nagi_offices.length?'\nこの端末に残っている職員がいれば、戻した法人・事業所の人数にまた入ります。':'';
   const names=a=>a.length?'\n'+a.slice(0,5).map(x=>`・${x.name.replace(/\s+/g,' ').trim()}`).join('\n')+(a.length>5?`\n・ほか ${a.length-5}件`:''):' なし';
-  if(!confirm(`ファイルにあって、今この端末に無い物だけを足します。\n今ある物は変わりません。前に消した法人・事業所も、ファイルにあれば戻ります。\n\n【足す法人】${names(add.nagi_corps)}\n【足す事業所】${names(add.nagi_offices)}\n【足す財務】${add.nagi_fin.length}件\n【足す営業】${add.nagi_pipe.length}件\n\n${skipped}\n\n${staffNote}\n\n足しますか？`)) return;
+  if(!confirm(`ファイルにあって、今この端末に無い物だけを足します。\n今ある物は変わりません。前に消した法人・事業所も、ファイルにあれば戻ります。\n\n【足す法人】${names(add.nagi_corps)}\n【足す事業所】${names(add.nagi_offices)}\n【足す財務】${add.nagi_fin.length}件\n【足す営業】${add.nagi_pipe.length}件\n\n${skipped}\n\n${staffNote}${backNote}\n\n足しますか？`)) return;
   if(raw().some((v,i)=>v!==before[i])){ stop('確認している間に、ほかの画面でデータが変わりました。もう一度読み込んでください。'); return; }
 
   try{ targets.forEach(k=>save(k,[...cur[k],...add[k]])); }
