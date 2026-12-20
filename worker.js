@@ -59,6 +59,10 @@ export default {
     if (url.pathname === '/hibiki-ops' && (request.method === 'GET' || request.method === 'PUT')) {
       return handleHibikiOps(request, env);
     }
+    // ===== 響 運用標準書の写真（board#601・設計発注） =====
+    if (url.pathname === '/hibiki-ops-photo' && (request.method === 'GET' || request.method === 'POST')) {
+      return handleHibikiOpsPhoto(request, env, url);
+    }
 
     // ===== G連携基盤：ミツメルの記録をVault（Google Drive）へ自動書き出し（Phase2・私専用） =====
     if (url.pathname === '/sync-vault' && request.method === 'POST') {
@@ -602,6 +606,68 @@ async function handleHibikiOps(request, env) {
   const savedAt = new Date().toISOString();
   await kv.put(HIBIKI_OPS_KV_KEY, JSON.stringify({ facilities: doc.facilities, deleted: doc.deleted, savedAt }));
   return new Response(JSON.stringify({ ok: true, savedAt }), { status: 200, headers });
+}
+
+// 響 運用標準書の写真（board#601・2026-12-21・設計発注）：写真はVaultの「運用標準書_写真」フォルダに置き、
+// 標準書には fileId と一言だけを持たせる（写真を /hibiki-ops の文書に入れると1MBを超えるため）。
+// 合言葉は /hibiki-ops と同じヘッダー X-Mitsumeru-Token（URLに出さない）。
+// POST＝端末で縮めたJPEGのバイト列をそのまま受けて置き、fileId を返す。?sub= があれば、その名前の小分け（1段だけ）に置く。
+// GET ?id= ＝このフォルダの直下と、その1段下の小分けの中の写真だけを返す（ドライブの何でも読める窓口にはしない）。
+// 消す窓口は作らない（標準書から外しても、ドライブの写真は残る）。
+const HIBIKI_OPS_PHOTO_FOLDER = '運用標準書_写真';
+const HIBIKI_OPS_PHOTO_MAX_BYTES = 3 * 1024 * 1024;  // 端末で長い辺1600pxに縮めてから送るので、普通は1MBに届かない
+// 小分けの名前：1〜30字。「/」「\」「.」で始まる物は通さない。ドライブを探す文が壊れないよう「'」「\」と制御文字はどこにも入れない
+const hibikiPhotoSubOk = n => n.length >= 1 && n.length <= 30 && !/^[\/\\.]/.test(n) && !/['\\\u0000-\u001f\u007f]/.test(n);
+async function handleHibikiOpsPhoto(request, env, url) {
+  const headers = { ...CORS_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+  const fail = (status, error) => new Response(JSON.stringify({ ok: false, error }), { status, headers });
+  const token = request.headers.get('X-Mitsumeru-Token') || '';
+  if (!env.PRIVATE_ACCESS_TOKEN || token !== env.PRIVATE_ACCESS_TOKEN) return fail(401, 'private data requires a valid token');
+  let bytes = null, id = '';
+  const sub = (url.searchParams.get('sub') || '').trim();
+  if (request.method === 'POST') {
+    if (sub && !hibikiPhotoSubOk(sub)) return fail(400, '小分けの名前は1〜30字で、「/」「\\」「.」で始めず、「\'」「\\」を入れないでください');
+    if ((request.headers.get('Content-Type') || '').split(';')[0].trim() !== 'image/jpeg') return fail(415, 'JPEGだけ受け取ります');
+    bytes = new Uint8Array(await request.arrayBuffer());
+    if (bytes.length > HIBIKI_OPS_PHOTO_MAX_BYTES) return fail(413, '大きすぎます（3MBまで）');
+    if (bytes.length < 4 || bytes[0] !== 0xFF || bytes[1] !== 0xD8) return fail(400, 'JPEGではありません');
+  } else {
+    id = url.searchParams.get('id') || '';
+    if (!/^[A-Za-z0-9_-]{10,200}$/.test(id)) return fail(400, 'idの形が違います');
+  }
+  try {
+    const root = await getKV(env).get('vault_oauth_folder');
+    if (!root) return fail(400, 'Vaultの書き出し先フォルダが未設定です（設定タブでフォルダを選んでください）');
+    const accessToken = await getVaultAccessToken(env);
+    const folder = await findOrCreateFolder(accessToken, root, HIBIKI_OPS_PHOTO_FOLDER);
+    if (bytes) {
+      // ファイル名は時刻と乱数だけ（手順の題名は入れない）
+      const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+      const p = n => String(n).padStart(2, '0');
+      const name = `${jst.getUTCFullYear()}${p(jst.getUTCMonth() + 1)}${p(jst.getUTCDate())}_${p(jst.getUTCHours())}${p(jst.getUTCMinutes())}${p(jst.getUTCSeconds())}_${crypto.randomUUID().slice(0, 8)}.jpg`;
+      const target = sub ? await findOrCreateFolder(accessToken, folder.id, sub) : folder;
+      const result = await createVaultBinaryFile(accessToken, target.id, name, 'image/jpeg', bytes);
+      return new Response(JSON.stringify({ ok: true, fileId: result.id }), { status: 200, headers });
+    }
+    const info = async fid => { const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}?fields=parents,trashed,mimeType`, { headers: { Authorization: `Bearer ${accessToken}` } }); return r.ok ? r.json() : null; };
+    const meta = await info(id);
+    const photo = !!meta && !meta.trashed && meta.mimeType === 'image/jpeg';  // 置くのはJPEGだけなので、フォルダなどは読ませない
+    let inside = photo && (meta.parents || []).includes(folder.id);
+    if (photo && !inside) {
+      // 1段下の小分けの中か（親がこのフォルダの中のフォルダなら読める。2段より下は読まない）
+      for (const p of meta.parents || []) {
+        const pm = await info(p);
+        if (pm && !pm.trashed && pm.mimeType === 'application/vnd.google-apps.folder' && (pm.parents || []).includes(folder.id)) { inside = true; break; }
+      }
+    }
+    if (!inside) return fail(404, '写真が見つかりません');
+    const getRes = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (!getRes.ok) return fail(502, '写真を読めませんでした');
+    return new Response(getRes.body, { status: 200, headers: { ...CORS_HEADERS, 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' } });
+  } catch (e) {
+    console.error('[hibiki-ops-photo] 例外:', e.message);
+    return fail(500, e.message);
+  }
 }
 
 // ── G1-Vault：柴山さんご本人のOAuth2（案B・2026-07-25・設計指示）──

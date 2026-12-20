@@ -109,7 +109,17 @@ select option{background:var(--card);}
 .proc-fig rect{fill:var(--card);stroke:var(--accent);stroke-width:1.5;}
 .proc-fig text{fill:var(--text);font-size:16px;}
 .proc-fig path{fill:none;stroke:var(--sub);stroke-width:2;}
+.std-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;}
+.std-photos figure{margin:0;width:calc(50% - 4px);max-width:280px;}
+.std-photos img{display:block;width:100%;height:auto;min-height:60px;border-radius:6px;background:var(--surface);}
+.std-photos figcaption{font-size:14px;color:var(--sub);overflow-wrap:anywhere;margin-top:2px;}
+.photo-warn{font-size:14px;color:#ffb74d;margin:0 0 6px;}
+.photo-edit{display:flex;gap:8px;align-items:center;margin-top:8px;}
+.photo-edit img{width:72px;height:72px;object-fit:cover;border-radius:6px;flex:none;background:var(--surface);}
+.photo-edit input{flex:1;min-width:0;}
 @media print{
+  .std-photos figure{break-inside:avoid;}
+  .std-photos figcaption{color:#000;}
   #fos-shell-bottomnav{display:none !important;}  /* 画面の下の案内が、紙の上で箱の字に重なるため */
   .proc-fig{background:#fff;border-color:#000;}
   .proc-fig-ttl,.proc-fig-none{color:#000;break-after:avoid;}
@@ -214,6 +224,20 @@ mark.std-hit{background:#ffe082;color:#1a1a1a;border-radius:2px;}
       </div>
       <label style="display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;cursor:pointer;"><input type="checkbox" id="st-pin" style="width:22px;height:22px;"> ★ 上に固定する（一覧・1日の流れの一番上に出す）</label>
       <div class="form-group"><label>何を変えたか（一言・空でもよい）</label><input type="text" id="st-changenote" placeholder="例：夕方の手順を1つ足した"></div>
+      <div class="form-group">
+        <label for="st-photoPlace">写真の置き場</label>
+        <select id="st-photoPlace" onchange="renderStdFormPhotos()"><option value="">「運用標準書_写真」フォルダ</option><option value="none">この標準書には写真を付けない</option></select>
+        <div id="st-photoSubBox" style="margin-top:8px;">
+          <label for="st-photoSub">その中の小分けの名前（空ならフォルダの直下・30字まで）</label>
+          <input type="text" id="st-photoSub" maxlength="30" placeholder="例：手順の種類">
+          <div style="font-size:14px;color:var(--sub);margin-top:2px;">名前に施設名を入れないでください（ほかの端末にも同じ名前が届きます）。</div>
+        </div>
+        <p class="photo-warn" style="margin-top:8px;">写真に利用者・職員の顔や名前を写さないでください。</p>
+        <div id="st-photoAdd"><label for="st-photoInput">写真（6枚まで・「登録する」を押した時に送ります）</label>
+        <input type="file" id="st-photoInput" accept="image/*" multiple onchange="addStdPhotos(this)"></div>
+        <div id="st-photoList"></div>
+        <div id="st-photoMsg" style="font-size:14px;color:var(--sub);margin-top:4px;" role="status"></div>
+      </div>
 
       <div class="form-group">
         <label>個人ルール参照ポインタ（響・利用者支援系のIDを参照）</label>
@@ -471,6 +495,10 @@ function showStandardForm(editId) {
   document.getElementById('st-pin').checked = false;
   document.getElementById('st-changenote').value = '';
   stdEditBase = null;
+  stdFormPhotos = [];
+  document.getElementById('st-photoMsg').textContent = '';
+  document.getElementById('st-photoPlace').value = '';
+  document.getElementById('st-photoSub').value = '';
   document.getElementById('standardForm').dataset.editId = '';
   if (editId) {
     const s = (currentFacility.modules.standards || []).find(x => x.id === editId);
@@ -486,20 +514,46 @@ function showStandardForm(editId) {
       document.getElementById('st-pin').checked = !!s.pinned;
       stdEditBase = { facId: currentFacility.id, id: s.id, t: stdTime(s), title: s.title };
       standardFormPersonRefs = [...(s.personRefs || [])];
+      stdFormPhotos = (s.photos || []).map(p => ({ fileId: p.fileId, caption: p.caption || '' }));
+      document.getElementById('st-photoPlace').value = s.noPhotos ? 'none' : '';
+      document.getElementById('st-photoSub').value = s.photoSub || '';
       document.getElementById('standardForm').dataset.editId = editId;
     }
   }
   renderPersonSelect();
   renderPersonRefChips();
+  renderStdFormPhotos();
   document.getElementById('standardForm').style.display = '';
 }
 function hideStandardForm() {
   document.getElementById('standardForm').style.display = 'none';
   if (opsPullDeferred) { opsPullDeferred = false; setTimeout(autoPullOps, 0); }  // ① 開いている間に待たせた読込（2026-11-27）
 }
-function submitStandardForm() {
+async function submitStandardForm() {
   const title = document.getElementById('st-title').value.trim();
   if (!title) { alert('タイトルを入力してください。'); return; }
+  if (stdSubmitting) return;
+  const noPhotos = document.getElementById('st-photoPlace').value === 'none';
+  const photoSub = noPhotos ? '' : document.getElementById('st-photoSub').value.trim();
+  if (photoSub && !photoSubOk(photoSub)) { alert('小分けの名前は30字までで、「/」「\\」「.」で始めず、「\'」「\\」を入れないでください。'); return; }
+  if (noPhotos) stdFormPhotos = stdFormPhotos.filter(p => !p.blob);  // 付けないにしたら、まだ送っていない写真は送らない
+  if (stdFormPhotos.some(p => p.blob)) {
+    if (!opsToken()) { alert('合言葉が設定されていないため、写真を送れません。ミツメルで合言葉を設定してから登録してください。'); return; }
+    const msg = document.getElementById('st-photoMsg');
+    stdSubmitting = true;
+    try {
+      for (const p of stdFormPhotos) if (p.blob) {
+        msg.textContent = '写真を送っています…';
+        p.fileId = await uploadStdPhoto(p.blob, photoSub);
+        photoCache.set(p.fileId, p.url); delete p.blob;
+      }
+      msg.textContent = '';
+    } catch (e) {
+      msg.textContent = '';
+      alert('写真を送れませんでした。登録はしていません。もう一度「登録する」を押してください。（' + e.message + '）');
+      return;
+    } finally { stdSubmitting = false; }
+  }
   currentFacility.modules.standards = currentFacility.modules.standards || [];
   const editId = document.getElementById('standardForm').dataset.editId;
   const prev = editId ? currentFacility.modules.standards.find(x => x.id === editId) : null;
@@ -516,6 +570,9 @@ function submitStandardForm() {
     category: document.getElementById('st-cat').value,
     pinned: document.getElementById('st-pin').checked,
     personRefs: [...standardFormPersonRefs],
+    photos: stdFormPhotos.length ? stdFormPhotos.map(p => ({ fileId: p.fileId, caption: p.caption.trim() })) : undefined,  // 写真は入れず、場所と一言だけ
+    noPhotos: noPhotos || undefined,  // 「この標準書には写真を付けない」
+    photoSub: photoSub || undefined,  // 「運用標準書_写真」の中の小分けの名前（前に付けた写真は動かさない）
     createdAt: prev?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     changes: (prev?.changes || []).slice(),
@@ -525,7 +582,7 @@ function submitStandardForm() {
   };
   // 変わった欄を記録する。中身も一言も変わっていなければ記録も更新時刻も増やさない（変えること15・2026-11-27）
   const note = document.getElementById('st-changenote').value.trim();
-  const nv = v => (v == null || v === false) ? '' : String(v);
+  const nv = v => (v == null || v === false) ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
   const fields = prev ? STD_CHANGE_FIELDS.filter(([k]) => nv(prev[k]) !== nv(entry[k])).map(([, l]) => l) : ['新規作成'];
   if (!fields.length && !note) {
     entry.updatedAt = prev.updatedAt;
@@ -723,6 +780,7 @@ function renderStandards() {
       <div class="standard-field"><b>④運用手順書</b><div style="white-space:pre-wrap;margin-top:2px;">${hl(s.procedure || '—')}</div></div>
       <button class="hdr-btn" style="margin-bottom:6px;" onclick="toggleProcFig('${s.id}')">${procFigOpen.has(s.id) ? '流れ図を閉じる' : '流れ図を見る'}</button>
       ${procFigOpen.has(s.id) ? procFigHTML(s) : ''}
+      ${(s.photos && s.photos.length) ? `<div class="standard-field"><b>写真</b><div class="std-photos">${s.photos.map((p, i) => `<figure><img data-photo="${esc(p.fileId)}" alt="${esc(p.caption || '写真' + (i + 1))}">${p.caption ? `<figcaption>${hl(p.caption)}</figcaption>` : ''}</figure>`).join('')}</div></div>` : ''}
       <div class="standard-field"><b>⑤留意事項</b>${hl(s.notes || '—')}</div>
       <div class="standard-field"><b>⑥参考文献・引用</b>${hl(s.references || '—')}</div>
       ${(s.personRefs && s.personRefs.length) ? `<div class="standard-field"><b>個人ルール参照</b>${s.personRefs.map(id => `<span class="person-ref-chip">${esc(lookupPersonAlias(id) || `未検出・ID:${id}`)}</span>`).join('')}</div>` : ''}
@@ -735,6 +793,7 @@ function renderStandards() {
     </div>`;
   };
   list.innerHTML = (pinsL.length ? '<div class="flow-slot pin">★固定</div>' + pinsL.map(card).join('') + (restL.length ? '<div class="flow-slot">そのほか</div>' : '') : '') + restL.map(card).join('');
+  list.querySelectorAll('img[data-photo]').forEach(img => showPhoto(img, img.dataset.photo));  // 開いているカードの写真だけ
 }
 
 // ═══════════════════════════════════════════════
@@ -951,6 +1010,65 @@ function fmtDate(iso) {
 // ═══════════════════════════════════════════════
 const OPS_SYNC_URL = 'https://mitsumeru-sync.fusion-partners-office.workers.dev/hibiki-ops';
 const OPS_DELETED_KEY = 'hibiki_ops_deleted';
+// ═══ 運用標準書の写真（board#601・2026-12-21）：写真はVaultの「運用標準書_写真」に置き、標準書には fileId と一言だけを持つ。
+//  送る前に端末で縮める（長い辺1600px・JPEG）。読むのは開いたカードの写真だけ。合言葉はヘッダーで送る（URLに出さない）
+const OPS_PHOTO_URL = OPS_SYNC_URL + '-photo';
+const STD_PHOTO_MAX = 6, STD_PHOTO_SIDE = 1600;
+const photoSubOk = n => n.length <= 30 && !/^[\/\\.]/.test(n) && !/['\\\u0000-\u001f\u007f]/.test(n);  // 窓口と同じ決め
+const photoCache = new Map();  // fileId → 画面に出すURL（このページを開いている間だけ）
+let stdFormPhotos = [], stdSubmitting = false;
+async function shrinkPhoto(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, STD_PHOTO_SIDE / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  if (bmp.close) bmp.close();
+  return new Promise((ok, ng) => c.toBlob(b => (b ? ok(b) : ng(new Error('縮められませんでした'))), 'image/jpeg', 0.85));
+}
+async function addStdPhotos(input) {
+  const files = [...input.files], msg = document.getElementById('st-photoMsg');
+  input.value = '';
+  msg.textContent = '';
+  for (const f of files) {
+    if (stdFormPhotos.length >= STD_PHOTO_MAX) { msg.textContent = `写真は${STD_PHOTO_MAX}枚までです。残りは足していません。`; break; }
+    try {
+      const blob = await shrinkPhoto(f);
+      stdFormPhotos.push({ fileId: '', caption: '', blob, url: URL.createObjectURL(blob) });
+    } catch (e) { msg.textContent = '読めない写真がありました（足していません）。'; }
+  }
+  renderStdFormPhotos();
+}
+function renderStdFormPhotos() {
+  const box = document.getElementById('st-photoList');
+  box.innerHTML = stdFormPhotos.map((p, i) => `<div class="photo-edit"><img alt="写真${i + 1}" data-k="${i}"><input type="text" maxlength="60" placeholder="一言（空でもよい）" aria-label="写真${i + 1}の一言" value="${esc(p.caption)}" oninput="stdFormPhotos[${i}].caption=this.value"><button class="del-btn" style="min-height:44px;min-width:44px;" onclick="removeStdPhoto(${i})">外す</button></div>`).join('');
+  box.querySelectorAll('img').forEach(img => { const p = stdFormPhotos[+img.dataset.k]; if (p.url) img.src = p.url; else showPhoto(img, p.fileId); });
+  document.getElementById('st-photoInput').disabled = stdFormPhotos.length >= STD_PHOTO_MAX;
+  const none = document.getElementById('st-photoPlace').value === 'none';
+  document.getElementById('st-photoSubBox').style.display = none ? 'none' : '';
+  document.getElementById('st-photoAdd').style.display = none ? 'none' : '';  // 付けない時は写真の欄を出さない（前に付けた写真は外すまで残る）
+}
+function removeStdPhoto(i) { stdFormPhotos.splice(i, 1); renderStdFormPhotos(); }  // 標準書から外すだけ（ドライブの写真は消さない）
+async function uploadStdPhoto(blob, sub) {
+  const res = await fetch(OPS_PHOTO_URL + (sub ? '?sub=' + encodeURIComponent(sub) : ''), { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Mitsumeru-Token': opsToken() }, body: blob });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.fileId) throw new Error(data.error || ('HTTP ' + res.status));
+  return data.fileId;
+}
+function photoURL(fileId) {
+  if (!photoCache.has(fileId)) {
+    photoCache.set(fileId, fetch(OPS_PHOTO_URL + '?id=' + encodeURIComponent(fileId), { headers: { 'X-Mitsumeru-Token': opsToken() } })
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(b => URL.createObjectURL(b))
+      .catch(e => { photoCache.delete(fileId); throw e; }));
+  }
+  return Promise.resolve(photoCache.get(fileId));
+}
+function showPhoto(img, fileId) {
+  if (!fileId) return;
+  if (!opsToken()) { img.alt = '写真（合言葉が無いため出せません）'; return; }
+  photoURL(fileId).then(u => { img.src = u; }, () => { img.alt = '写真を読めませんでした'; });
+}
 function opsToken() { return localStorage.getItem('mitsumeru_private_access_token') || ''; }
 function getOpsDeleted() { try { return JSON.parse(localStorage.getItem(OPS_DELETED_KEY) || '[]'); } catch { return []; } }
 function setOpsDeleted(arr) { localStorage.setItem(OPS_DELETED_KEY, JSON.stringify(arr)); }
@@ -1067,7 +1185,7 @@ const OPS_PUSH_PENDING_KEY = 'hibiki_ops_push_pending';
 const OPS_RELOAD_ALL_KEY = 'hibiki_ops_reload_all_v2';
 let opsPullDeferred = false;
 let stdEditBase = null;  // 編集を始めた時の版（施設ID・標準書ID・新しさ・題名）
-const STD_CHANGE_FIELDS = [['title', '題名'], ['purpose', '目的'], ['timing', '運用時期'], ['goal', 'ゴール'], ['procedure', '手順'], ['notes', '留意事項'], ['references', '参考'], ['timeSlot', '時間帯'], ['category', '区分'], ['pinned', '固定']];
+const STD_CHANGE_FIELDS = [['title', '題名'], ['purpose', '目的'], ['timing', '運用時期'], ['goal', 'ゴール'], ['procedure', '手順'], ['notes', '留意事項'], ['references', '参考'], ['timeSlot', '時間帯'], ['category', '区分'], ['pinned', '固定'], ['photos', '写真'], ['noPhotos', '写真の置き場'], ['photoSub', '写真の置き場']];
 
 function addStdChange(st, fields, note, at) {
   st.changes = [{ at: at || new Date().toISOString(), fields, note: note || '' }].concat(st.changes || []).slice(0, 20);  // 新しい順・最大20
