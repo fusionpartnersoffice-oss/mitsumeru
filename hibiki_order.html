@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<title>響② 発注メモ | Fusion Partners</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230b1929'/><text x='16' y='23' font-size='18' text-anchor='middle'>📝</text></svg>">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{--bg:#eef1f4;--panel:#fff;--navy:#0b1929;--text:#1a2535;--dim:#52616f;--border:#cfd7de;--on:#b45309;--go:#0f6b4f;--bad:#b3261e;}
+html{scroll-padding:72px 0 96px;-webkit-text-size-adjust:100%;}
+body{background:var(--bg);color:var(--text);font:16px/1.6 'Hiragino Kaku Gothic ProN','Yu Gothic','Meiryo',sans-serif;padding-bottom:96px;overflow-wrap:anywhere;}
+button,input,textarea,a.btn{font:inherit;color:inherit;}
+button,a.btn{min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:var(--panel);cursor:pointer;touch-action:manipulation;}
+input,textarea{font-size:16px;width:100%;min-height:44px;padding:8px 10px;border:1px solid #8a98a8;border-radius:8px;background:#fff;}
+:focus-visible{outline:3px solid #2f7fd1;outline-offset:1px;}
+[hidden]{display:none!important;}
+.top{background:var(--navy);color:#fff;padding:4px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.top h1{font-size:17px;}
+.top a{color:#c5d2df;font-size:14px;display:flex;align-items:center;min-height:44px;text-decoration:none;}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:4px;padding:8px 12px;max-width:680px;margin:0 auto;}
+nav button{flex:1;padding:0 2px;font-size:14px;font-weight:700;}
+main{max-width:680px;margin:0 auto;padding:0 12px;}
+.safe{font-size:13px;color:var(--dim);margin:8px 0 0;}
+.warn{background:#fdecea;border:2px solid var(--bad);color:#7a1710;border-radius:8px;padding:10px 12px;margin:10px 0;font-weight:700;}
+.warn button{display:block;margin-top:8px;}
+section{margin:8px 0 24px;}
+h2{font-size:17px;margin-bottom:8px;}
+.box{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;}
+.line{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;}
+.name{flex:1;min-width:0;font-weight:700;}
+.edit{font-size:14px;color:var(--dim);}
+.grp{display:flex;align-items:center;gap:4px;}
+.num{width:58px;text-align:center;padding:8px 2px;}
+.lab{font-size:13px;color:var(--dim);white-space:nowrap;}
+.food .line+.line{margin-top:4px;}
+.low[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff;font-weight:700;}
+.note{font-size:13px;color:var(--dim);}
+.note.hand{color:var(--on);font-weight:700;}
+.err{font-size:13px;color:var(--bad);font-weight:700;}
+.small{font-size:14px;}
+.form{border-top:1px solid var(--border);margin-top:10px;padding-top:10px;display:grid;gap:8px;}
+.form .num{width:100%;text-align:left;padding:8px 10px;}
+.form label,.field{display:block;font-size:14px;}
+.del{color:var(--bad);justify-self:start;}
+.add{display:flex;gap:8px;}
+.add button{flex:none;}
+#text{display:block;resize:none;overflow:hidden;background:#f8fafb;line-height:1.7;}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);border-top:1px solid var(--border);padding:10px 12px;}
+.bar a{display:flex;align-items:center;justify-content:center;max-width:656px;min-height:54px;margin:0 auto;background:var(--go);border-color:var(--go);color:#fff;font-weight:700;font-size:17px;text-decoration:none;}
+.bar a:not([href]){background:#dfe4e8;border-color:#dfe4e8;color:#52616f;cursor:default;}
+</style>
+</head>
+<body>
+<div class="top"><h1>発注メモ</h1><a href="./hibiki_hub.html">← 響の一覧へ</a></div>
+<nav id="nav" aria-label="分類へ移る"></nav>
+<main>
+  <div id="warn" class="warn" role="alert" hidden></div>
+  <p class="safe">宛名と番号はこのスマホの中だけに残ります。利用者の名前は書かないでください。</p>
+  <div id="lists"></div>
+  <section id="sec-send">
+    <h2>送る文</h2>
+    <div class="box">
+      <label class="field">宛名<input id="to" autocomplete="off" maxlength="60"></label>
+      <label class="field">電話番号<input id="tel" type="tel" autocomplete="off" maxlength="30"></label>
+      <p id="notel" class="err" role="alert"></p>
+    </div>
+    <p id="undecided" class="err"></p>
+    <textarea id="text" readonly aria-label="送る文"></textarea>
+    <p id="count" class="note"></p>
+    <div class="acts"><button id="copy" type="button">文を写す</button><button id="next" type="button">次の発注を始める</button></div>
+    <p id="said" class="note" role="status"></p>
+  </section>
+</main>
+<div class="bar"><a id="sms" class="btn">ショートメールを開く</a></div>
+<script>
+'use strict';
+const KEY = 'hacchu_memo_v1', MAX = 9999;
+const CATS = [['daily', '日用品'], ['food', '食材'], ['diaper', 'オムツ類'], ['paper', '書類']];
+// 初めの品物。[品名, 単位, 1つで何人分, 4日で何回, 食べる人（空＝全体の人数）, 一言]。食材の数は目安で、測った数ではない
+const FIRST = {
+  daily: [['手袋L', '箱'], ['トイレットペーパー', '袋'], ['洗濯洗剤', '箱'], ['キッチンハイター', '本'], ['食器洗剤', '本'], ['ボディソープ', '個'], ['リンスインシャンプー', '個']],
+  food: [['食パン（6枚切り）', '袋', 6, 4, 8], ['ヨーグルト（小）', '個', 1, 4], ['サラダ用カット野菜', '袋', 4, 4], ['米（5kg）', '袋', null, null, null, '目安：4日で1袋'], ['うどん', '玉', 1, 2], ['焼きそば', '玉', 1, 1], ['そうめん（300g）', '袋', 4, 1], ['レトルトカレー甘口', '袋', 1, 1], ['親子丼', '袋', 1, 1], ['中華丼', '袋', 1, 1], ['インスタント味噌汁', '食', 1, 4], ['豆腐', '丁', 4, 3], ['煮豆'], ['卵（10個）', 'パック', 10, 1]],
+  diaper: [['リハパン', '袋'], ['パット', '袋'], ['オムツ', '袋']],
+  paper: [['排泄チェック表', '枚']]
+};
+const $ = id => document.getElementById(id);
+let S, rows = [], openId = null, lastRaw = null, locked = false;
+
+// ── 計算と文 ──
+const isFood = i => i.cat === 'food';
+const eaters = i => i.eat !== null ? i.eat : S.people;
+// 計算した数＝切り上げ（食べる人×4日の回数×日数÷4÷何人分）−残り。決められない時は null（数を作らない）
+function calc(i) {
+  if (i.left === null || !i.per || !i.times || eaters(i) === null || S.days === null) return null;
+  const a = eaters(i) * Math.round(i.times * 100) * S.days, b = 4 * Math.round(i.per * 100), rest = a % b;  // 小数は2けたまで。整数にしてから割る
+  return Math.max(0, (a - rest) / b + (rest ? 1 : 0) - i.left);
+}
+// 頼む数。食材の qty は手で直した数（空＝計算のまま）、ほかの分類の qty は初め1
+const want = i => i.qty === null && isFood(i) ? calc(i) : i.qty;
+const inText = i => (isFood(i) || i.low) && want(i) > 0;
+const undecided = i => isFood(i) ? i.left !== null && want(i) === null : i.low && !(i.qty > 0);
+const clean = s => String(s).replace(/[\ud800-\udfff]/gu, '');  // 半分に切れた絵文字を除く（encodeURIComponent が止まるため）
+function makeText() {
+  const out = [];
+  if (S.to.trim()) out.push(S.to.trim());
+  out.push('発注をお願いします。');
+  for (const [c, label] of CATS) {
+    const list = S.items.filter(i => i.cat === c && inText(i));
+    if (list.length) out.push('【' + label + '】', ...list.map(i => '・' + i.name + ' ' + want(i) + i.unit));
+  }
+  return clean(out.join('\n'));
+}
+function telNo() {
+  const t = S.tel.normalize('NFKC').trim(), d = t.replace(/[^0-9]/g, '');
+  return d && (t[0] === '+' ? '+' : '') + d;
+}
+const smsHref = text => 'sms:' + telNo() + '?body=' + encodeURIComponent(text).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+
+// ── 保存 ──
+const newId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const firstQty = cat => cat === 'food' ? null : 1;
+const item = (cat, name, unit = '', per = null, times = null, eat = null, hint = '') => ({ id: newId(), cat, name, unit, per, times, eat, hint, left: null, low: false, qty: firstQty(cat) });
+const fresh = () => ({ v: 1, to: '', tel: '', people: 12, days: 4, items: CATS.flatMap(([c]) => FIRST[c].map(a => item(c, ...a))) });
+function parse(raw) {
+  const o = JSON.parse(raw), str = v => typeof v === 'string' ? v : '';
+  const num = (v, min = 0) => Number.isInteger(v) && v >= min && v <= MAX ? v : null;
+  const dec = v => typeof v === 'number' && v >= 0 && v <= MAX ? v : null;
+  if (!o || o.v !== 1 || !Array.isArray(o.items)) throw new Error('形が違う');
+  return { v: 1, to: str(o.to), tel: str(o.tel), people: num(o.people, 1), days: num(o.days, 1), items: o.items.map(i => {
+    if (!i || !CATS.some(c => c[0] === i.cat) || !str(i.name)) throw new Error('品物の形が違う');
+    return { id: str(i.id) || newId(), cat: i.cat, name: i.name, unit: str(i.unit), per: dec(i.per), times: dec(i.times), eat: num(i.eat, 1), hint: str(i.hint), left: num(i.left), low: i.low === true, qty: num(i.qty) };
+  }) };
+}
+function warn(msg, label, act) {
+  const w = $('warn'); w.replaceChildren(msg); w.hidden = !msg;
+  if (label) w.append(el('button', { type: 'button', onclick: act }, label));
+}
+function load() {
+  let raw = null;
+  locked = false;
+  try { raw = localStorage.getItem(KEY); } catch (e) { S = fresh(); warn('このスマホに保存できない設定です。閉じると、打った物が消えます。'); return; }
+  lastRaw = raw;
+  try { S = raw === null ? fresh() : parse(raw); warn(''); }
+  catch (e) {
+    S = fresh(); locked = true;  // 読めない保存は、本人が決めるまで上書きしない
+    warn('前に保存した物が読めません。今は保存を止めています。', '前の保存を消して、初めから使う', () => {
+      if (!confirm('前に保存した物を消して、初めから使いますか？\n元に戻せません。')) return;
+      locked = false; warn(''); save();
+    });
+  }
+}
+function save() {
+  if (locked) return;
+  const raw = JSON.stringify(S);
+  try { localStorage.setItem(KEY, raw); if (localStorage.getItem(KEY) !== raw) throw new Error(); lastRaw = raw; warn(''); }
+  catch (e) { warn('保存できませんでした。閉じると、今打った物が消えます。先に「文を写す」で文を残してください。'); lastRaw = undefined; }
+}
+// 同じページを2つ開いていた時に、古い方で上書きしない（保存に失敗している間は、画面の物を守る）
+function sync() {
+  if (locked || lastRaw === undefined) return;
+  let raw; try { raw = localStorage.getItem(KEY); } catch (e) { return; }
+  if (raw !== lastRaw) { load(); build(); }
+}
+addEventListener('storage', sync);
+addEventListener('pageshow', sync);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+
+// ── 画面 ──
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) k in e ? e[k] = v : e.setAttribute(k, v);
+  e.append(...kids); return e;
+}
+// 数の欄。空＝null。受け付けない時は、前の数のまま知らせる。dec＝小数もよい（2けたまで）
+function numBox(label, get, set, min, dec) {
+  const box = el('input', { type: 'text', inputMode: dec ? 'decimal' : 'numeric', autocomplete: 'off', className: 'num', placeholder: '－', 'aria-label': label });
+  const err = el('p', { className: 'err', hidden: true });
+  box.oninput = () => {
+    const t = box.value.normalize('NFKC').trim(), n = Number(t), ok = t === '' || ((dec ? /^\d+(\.\d{1,2})?$/ : /^\d+$/).test(t) && n >= min && n <= MAX);
+    err.hidden = ok; err.textContent = ok ? '' : label + 'は、' + min + '〜' + MAX + 'の' + (dec ? '' : '整') + '数で入れてください。前の数のままです';
+    if (ok) { set(t === '' ? null : n); changed(box); }
+  };
+  box.onchange = () => refresh();
+  return { box, err, draw: skip => { if (box !== skip) { const v = get(); box.value = v === null ? '' : v; } } };
+}
+function textBox(label, get, set, max, must) {
+  const box = el('input', { autocomplete: 'off', maxLength: max, value: get() });
+  const err = el('p', { className: 'err', hidden: true }, '空にはできません。前の名前のままです');
+  box.oninput = () => { const v = clean(box.value).trim(); err.hidden = !!v || !must; if (v || !must) { set(v); changed(box); } };
+  box.onchange = () => { box.value = get(); };
+  return [el('label', {}, label, box), err];
+}
+function makeRow(i) {
+  const food = isFood(i), name = el('span', { className: 'name' }), unit = el('span'), note = el('span', { className: 'note' });
+  const qty = numBox('頼む数', () => want(i), v => i.qty = v, 0);
+  const edit = el('button', { type: 'button', className: 'edit', onclick: () => toggle(openId === i.id ? null : i.id) }, openId === i.id ? '閉じる' : '直す');
+  const back = el('button', { type: 'button', className: 'small', onclick: () => { i.qty = null; qty.err.hidden = true; changed(); } }, '計算に戻す');
+  const order = el('span', { className: 'grp' }, el('span', { className: 'lab' }, '頼む'), qty.box, unit);
+  const foot = el('div', { className: 'line' }, note, back);
+  const root = el('div', { className: 'box' + (food ? ' food' : '') });
+  let left, low, fill, undo;
+  if (food) {
+    left = numBox('残り', () => i.left, v => i.left = v, 0);
+    const step = d => () => { i.left = i.left === null ? (d > 0 ? 1 : 0) : Math.min(MAX, Math.max(0, i.left + d)); left.err.hidden = true; changed(); };
+    fill = el('button', { type: 'button', className: 'small', onclick: () => toggle(i.id) }, '数を入れてください');
+    undo = el('button', { type: 'button', className: 'small', 'aria-label': i.name + 'の残りを、まだ数えていないに戻す', onclick: () => { i.left = null; left.err.hidden = true; changed(); } }, 'まだにする');
+    foot.append(fill, undo);
+    root.append(el('div', { className: 'line' }, name, edit),
+      el('div', { className: 'line' }, el('span', { className: 'grp' }, el('span', { className: 'lab' }, '残り'),
+        el('button', { type: 'button', 'aria-label': i.name + 'の残りを1つ減らす', onclick: step(-1) }, '−'), left.box,
+        el('button', { type: 'button', 'aria-label': i.name + 'の残りを1つ増やす', onclick: step(1) }, '＋')), order), left.err);
+    if (i.hint) root.append(el('p', { className: 'note' }, i.hint));
+  } else {
+    low = el('button', { type: 'button', className: 'low', onclick: () => { i.low = !i.low; if (i.low && !i.qty) i.qty = 1; qty.err.hidden = true; changed(); } }, '少ない');
+    root.append(el('div', { className: 'line' }, name, low, edit), el('div', { className: 'line' }, order));
+  }
+  root.append(qty.err, foot);
+  const nums = [];
+  if (openId === i.id) {
+    const form = el('div', { className: 'form' }, ...textBox('品名', () => i.name, v => i.name = v, 60, true), ...textBox('単位（袋・箱・本など）', () => i.unit, v => i.unit = v, 12, false));
+    if (food) for (const [k, t, min, dec, more] of [['per', '1つで何人分', 0, true, '（1回）'], ['times', '4日で何回', 0, true, '出すか'], ['eat', '食べる人', 1, false, '（空なら全体の人数）']]) {
+      const n = numBox(t, () => i[k], v => i[k] = v, min, dec);
+      nums.push(n); form.append(el('label', {}, t + more, n.box), n.err);
+    }
+    form.append(el('button', { type: 'button', className: 'del', onclick: () => {
+      if (!confirm('「' + i.name + '」を一覧から消しますか？')) return;
+      S.items = S.items.filter(x => x !== i); openId = null; save(); build();
+    } }, 'この品物を消す'));
+    root.append(form);
+  }
+  return { id: i.id, root, draw(skip) {
+    name.textContent = i.name; unit.textContent = i.unit; qty.draw(skip);
+    const hand = food && i.qty !== null;
+    back.hidden = !hand;
+    note.className = hand ? 'note hand' : 'note';
+    if (food) {
+      left.draw(skip);
+      const lack = !i.per || !i.times;
+      note.textContent = hand ? '手で直した' : i.left === null ? '残りはまだ数えていません'
+        : lack ? (openId === i.id ? '下の「何人分」と「何回」を入れてください' : '')
+        : eaters(i) === null || S.days === null ? '上の人数と日数を入れてください'
+        : eaters(i) + '人×' + i.times + '回' + (S.days === 4 ? '' : '×' + S.days + '日÷4日') + '÷' + i.per + '人分−残り' + i.left;
+      fill.hidden = hand || i.left === null || !lack || openId === i.id;
+      undo.hidden = i.left === null;
+    } else {
+      low.setAttribute('aria-pressed', i.low); low.setAttribute('aria-label', i.name + 'が少ない');
+      order.hidden = !i.low;
+    }
+    foot.hidden = !note.textContent && back.hidden && (!food || fill.hidden && undo.hidden);
+    nums.forEach(n => n.draw(skip));
+  } };
+}
+function toggle(id) { openId = id; build(); const r = rows.find(x => x.id === id); if (r) r.root.scrollIntoView({ block: 'nearest' }); }
+function build() {
+  rows = [];
+  $('lists').replaceChildren(...CATS.map(([c, label]) => {
+    const sec = el('section', { id: 'sec-' + c }, el('h2', {}, label));
+    if (c === 'food') {
+      const p = numBox('人数', () => S.people, v => S.people = v, 1), d = numBox('日数', () => S.days, v => S.days = v, 1);
+      rows.push(p, d);
+      sec.append(el('div', { className: 'box' }, el('div', { className: 'line' }, p.box, '人で', d.box, '日分'), p.err, d.err,
+        el('p', { className: 'note' }, '目安の数です。直せます（品物の「直す」から）。')));
+    }
+    for (const i of S.items.filter(i => i.cat === c)) { const r = makeRow(i); rows.push(r); sec.append(r.root); }
+    const box = el('input', { autocomplete: 'off', maxLength: 60, placeholder: label + 'を足す', 'aria-label': label + 'に足す品名' }), err = el('p', { className: 'err' });
+    const add = () => {
+      const n = clean(box.value).trim();
+      err.textContent = !n ? '品名を入れてください' : S.items.some(i => i.cat === c && i.name === n) ? '「' + n + '」はもうあります' : '';
+      if (err.textContent) return;
+      S.items.push(item(c, n)); save(); build();
+    };
+    box.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) add(); };
+    sec.append(el('div', { className: 'add' }, box, el('button', { type: 'button', onclick: add }, '足す')), err);
+    return sec;
+  }));
+  $('to').value = S.to; $('tel').value = S.tel;
+  refresh();
+}
+function refresh(skip) {
+  rows.forEach(r => r.draw(skip));
+  const text = makeText(), n = S.items.filter(inText).length, t = $('text');
+  const no = S.items.filter(undecided).map(i => i.name).join('・');
+  $('undecided').textContent = no ? '数が決まっていない物：' + no : '';
+  if (t.value !== text) { t.value = text; $('said').textContent = ''; }
+  t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px';
+  $('count').textContent = n ? n + '品・' + [...text].length + '字（改行も数えています）' : '頼む物は、まだありません';
+  $('copy').disabled = !n;
+  if (telNo()) $('notel').textContent = '';
+  if (n) $('sms').href = telNo() ? smsHref(text) : '#tel'; else $('sms').removeAttribute('href');
+  $('sms').setAttribute('aria-disabled', !n);
+  $('sms').textContent = n ? 'ショートメールを開く（' + n + '品）' : 'ショートメールを開く';
+}
+function changed(skip) { save(); refresh(skip); }
+
+for (const [c, label] of [...CATS, ['send', '送る文']]) $('nav').append(el('button', { type: 'button', onclick: () => $('sec-' + c).scrollIntoView() }, label));
+for (const k of ['to', 'tel']) $(k).oninput = e => { S[k] = clean(e.target.value); changed(); };
+$('sms').onclick = e => {
+  if (!$('sms').hasAttribute('href') || telNo()) return;
+  e.preventDefault(); $('notel').textContent = '番号を入れてください';
+  $('tel').scrollIntoView({ block: 'center' }); $('tel').focus();
+};
+$('copy').onclick = async () => {
+  const t = $('text');
+  try { await navigator.clipboard.writeText(t.value); $('said').textContent = '写しました'; }
+  catch (e) { t.focus(); t.setSelectionRange(0, t.value.length); $('said').textContent = '写せませんでした。文を選んだので、長押しして「コピー」を押してください'; }
+};
+$('next').onclick = () => {
+  if (!confirm('次の発注を始めますか？\n残り・少ない・手で直した数を消します。品物・単位・宛名・番号は残ります。')) return;
+  for (const i of S.items) { i.left = null; i.low = false; i.qty = firstQty(i.cat); }
+  openId = null; save(); build(); scrollTo(0, 0);
+};
+load(); build();
+</script>
+</body>
+</html>
