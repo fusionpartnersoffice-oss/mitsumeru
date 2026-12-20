@@ -205,17 +205,20 @@ function makeRow(i) {
   const order = el('span', { className: 'grp' }, el('span', { className: 'lab' }, '頼む'), qty.box, unit);
   const foot = el('div', { className: 'line' }, note, back);
   const root = el('div', { className: 'box' + (food ? ' food' : '') });
-  let left, low, fill, undo;
+  let left, low, fill, undo, less, more;
+  const call = (e, t) => e.setAttribute('aria-label', i.name + t);  // 読み上げの名前。品名を変えたら付いてくる
   if (food) {
     left = numBox('残り', () => i.left, v => i.left = v, 0);
+    left.box.placeholder = 'まだ';
     const step = d => () => { i.left = i.left === null ? (d > 0 ? 1 : 0) : Math.min(MAX, Math.max(0, i.left + d)); left.err.hidden = true; changed(); };
-    fill = el('button', { type: 'button', className: 'small', onclick: () => toggle(i.id) }, '数を入れてください');
-    undo = el('button', { type: 'button', className: 'small', 'aria-label': i.name + 'の残りを、まだ数えていないに戻す', onclick: () => { i.left = null; left.err.hidden = true; changed(); } }, 'まだにする');
+    fill = el('button', { type: 'button', className: 'small', onclick: () => { qty.box.scrollIntoView({ block: 'center' }); qty.box.focus(); } }, '頼む数を入れてください');
+    undo = el('button', { type: 'button', className: 'small', onclick: () => { i.left = null; left.err.hidden = true; changed(); } }, 'まだにする');
+    less = el('button', { type: 'button', onclick: step(-1) }, '−');
+    more = el('button', { type: 'button', onclick: step(1) }, '＋');
     foot.append(fill, undo);
     root.append(el('div', { className: 'line' }, name, edit),
       el('div', { className: 'line' }, el('span', { className: 'grp' }, el('span', { className: 'lab' }, '残り'),
-        el('button', { type: 'button', 'aria-label': i.name + 'の残りを1つ減らす', onclick: step(-1) }, '−'), left.box,
-        el('button', { type: 'button', 'aria-label': i.name + 'の残りを1つ増やす', onclick: step(1) }, '＋')), order), left.err);
+        less, left.box, more), order), left.err);
     if (i.hint) root.append(el('p', { className: 'note' }, i.hint));
   } else {
     low = el('button', { type: 'button', className: 'low', onclick: () => { i.low = !i.low; if (i.low && !i.qty) i.qty = 1; qty.err.hidden = true; changed(); } }, '少ない');
@@ -237,20 +240,22 @@ function makeRow(i) {
   }
   return { id: i.id, root, draw(skip) {
     name.textContent = i.name; unit.textContent = i.unit; qty.draw(skip);
+    call(qty.box, 'の頼む数');
     const hand = food && i.qty !== null;
     back.hidden = !hand;
     note.className = hand ? 'note hand' : 'note';
     if (food) {
       left.draw(skip);
+      call(left.box, 'の残り'); call(less, 'の残りを1つ減らす'); call(more, 'の残りを1つ増やす'); call(undo, 'の残りを、まだ数えていないに戻す');
       const lack = !i.per || !i.times;
       note.textContent = hand ? '手で直した' : i.left === null ? '残りはまだ数えていません'
-        : lack ? (openId === i.id ? '下の「何人分」と「何回」を入れてください' : '')
+        : lack ? (openId === i.id ? '頼む数を入れてください（何人分と何回を入れると、次から計算します）' : '')
         : eaters(i) === null || S.days === null ? '上の人数と日数を入れてください'
         : eaters(i) + '人×' + i.times + '回' + (S.days === 4 ? '' : '×' + S.days + '日÷4日') + '÷' + i.per + '人分−残り' + i.left;
       fill.hidden = hand || i.left === null || !lack || openId === i.id;
       undo.hidden = i.left === null;
     } else {
-      low.setAttribute('aria-pressed', i.low); low.setAttribute('aria-label', i.name + 'が少ない');
+      low.setAttribute('aria-pressed', i.low); call(low, 'が少ない');
       order.hidden = !i.low;
     }
     foot.hidden = !note.textContent && back.hidden && (!food || fill.hidden && undo.hidden);
