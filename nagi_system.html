@@ -869,16 +869,6 @@ tr:hover td{background:rgba(79,195,247,0.03);}
       <button class="btn btn-primary" onclick="executeUnifiedImport()" style="flex:1;">✅ インポート実行</button>
     </div>
 
-    <!-- 旧タブ用の隠しエレメント（既存JS互換用） -->
-    <div style="display:none;">
-      <textarea id="bulk-import-ta"></textarea>
-      <textarea id="pm-import-ta"></textarea>
-      <textarea id="ta-import-ta"></textarea>
-      <div id="bulk-preview"></div>
-      <div id="pm-preview"></div>
-      <div id="ta-preview"></div>
-    </div>
-
     <div style="margin-top:10px;">
       <button class="btn btn-secondary" onclick="closeModal('modal-bulk-import')" style="width:100%;">閉じる</button>
     </div>
@@ -1682,24 +1672,6 @@ function renderOfficesList(){
 //  CRUD: スタッフ
 // ════════════════════════════════════════════════════
 
-function openAddStaff(){
-  document.getElementById('modal-staff-title').textContent='スタッフ追加';
-  document.getElementById('staff-edit-id').value='';
-  // コープ選択肢
-  const cSel=document.getElementById('staff-corp');
-  cSel.innerHTML='<option value="">法人を選択</option>';
-  getCorps().forEach(c=>cSel.innerHTML+=`<option value="${esc(c.id)}">${esc(c.name)}</option>`);
-  const curCorp=document.getElementById('sel-corp').value;
-  if(curCorp) cSel.value=curCorp;
-  updateStaffOfficeOptions();
-  // フィールドクリア
-  ['staff-name','staff-task','staff-social','staff-p','staff-m','staff-ksa',
-   'ego-cp','ego-np','ego-a','ego-fc','ego-ac','lsrp-total'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
-  ['enn1','enn2','enn3','lsrp-level'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
-  document.getElementById('staff-role').value='一般職';
-  openModal('modal-staff');
-}
-
 function openEditStaff(id){
   const s=getAllStaff().find(x=>x.id===id);
   if(!s) return;
@@ -2358,6 +2330,7 @@ function stripRetiredScores(){
   return n;
 }
 function showUnlinkedScoreNotice(){
+  showNoRosterNotice(goneRosterCheck().noRoster);   // board#678 の2：職員が変わった後、職員台帳が無い時のお知らせも出し直す
   const list=getAllStaff().filter(s=>s && !s.rosterId && hasScanScore(s));
   const cnt=list.length;
   // 誰のことかを出す。5人まで名前、それより多い時は「ほか ○ 人」（設計 12/10 10:49 の②）
@@ -2549,43 +2522,6 @@ function hardDeleteBlacklist(idx){
 
 // board#618 ⑤：「スキャンJSONからインポート」（openScanImportForStaff・applyScanImport）は外した（職員台帳を通らない凪への近道のため）
 
-// ════════════════════════════════════════════════════
-//  一括インポート（ミツメルスキャン roster）
-// ════════════════════════════════════════════════════
-
-function parseBulkImportJSON(){
-  const raw=document.getElementById('bulk-import-ta').value.trim();
-  let arr;
-  try{ arr=JSON.parse(raw); }catch(e){ return null; }
-  if(!Array.isArray(arr)) arr=[arr]; // 単体JSONにも対応
-  return arr;
-}
-
-function previewBulkImport(){
-  const arr=parseBulkImportJSON();
-  if(!arr){ document.getElementById('bulk-preview').innerHTML='<span style="color:var(--danger);">❌ JSONの形式が正しくありません</span>'; return; }
-  const corps=new Set(), offices=new Set();
-  arr.forEach(r=>{ if(r.corp) corps.add(r.corp); if(r.office) offices.add(r.office); });
-  document.getElementById('bulk-preview').innerHTML=`
-    <div style="background:var(--surface);border-radius:6px;padding:10px;border:1px solid var(--border);">
-      <div style="margin-bottom:6px;"><span style="color:var(--accent2);">✅ ${arr.length}件</span> のデータを検出しました</div>
-      <div style="font-size:0.72rem;color:var(--sub);">法人（自動登録）: ${esc([...corps].join('、')||'─')}</div>
-      <div style="font-size:0.72rem;color:var(--sub);">事業所（自動登録）: ${esc([...offices].join('、')||'─')}</div>
-      <div style="font-size:0.72rem;color:var(--warn);margin-top:6px;">⚠️ 同名スタッフが既存の場合はスキップします（重複防止）</div>
-    </div>`;
-}
-
-function findOrCreateCorp(name){
-  if(!name) return null;
-  const corps=getCorps();
-  const found=corps.find(c=>c.name===name);
-  if(found) return found.id;
-  const id=uid();
-  corps.push({id,name});
-  save('nagi_corps',corps);
-  return id;
-}
-
 // board#618 2-2：取り込みで同じ人を探すのは同じ法人の中だけ（ほかの法人の職員と名前で突き合わせない・専務の契約案 第5項）。
 // 法人が分からない時・同じ法人に見つからない時は null（呼び出し元は今まで通り、新しい人として登録するか未マッチにする）
 // board#647：職員台帳で受検の同意を取り消した人には、取り消した日より前（日付の分からない分も）の TA・PM・URL の結果を取り込まない
@@ -2609,17 +2545,6 @@ function findStaffSameCorp(allStaff,allOffices,r){
   const c=allStaff.filter(s=>s.name===name&&s.corpId===corp.id);
   return c.length===1?c[0]:null;
 }
-function findOrCreateOffice(corpId,officeName){
-  if(!corpId||!officeName) return null;
-  const offices=getAllOffices();
-  const found=offices.find(o=>o.corpId===corpId&&o.name===officeName);
-  if(found) return found.id;
-  const id=uid();
-  offices.push({id,corpId,name:officeName});
-  save('nagi_offices',offices);
-  return id;
-}
-
 // ennShortName（例: "完璧主義"） → type（"T1"）
 const ENN_SHORT_TO_TYPE = {
   '完璧主義':'T1','完全主義':'T1','献身家':'T2','達成者':'T3','個人主義者':'T4','芸術家':'T4',
@@ -2642,76 +2567,6 @@ function mapEnnType(entry){
     });
   }
   return enn;
-}
-
-function executeBulkImport(){
-  const arr=parseBulkImportJSON();
-  if(!arr){ alert('JSONの形式が正しくありません'); return; }
-  if(!confirm(`${arr.length}件のデータをインポートします。よろしいですか？`)) return;
-
-  const allStaff=getAllStaff();
-  let created=0, skipped=0;
-
-  arr.forEach(r=>{
-    const name=(r.name||'').trim();
-    if(!name){ skipped++; return; }
-    const corpId=findOrCreateCorp(r.corp||'');
-    const officeId=findOrCreateOffice(corpId,r.office||'');
-    if(!officeId){ skipped++; return; }
-
-    // 同名・同事業所が既存ならスキップ
-    const dup=allStaff.find(s=>s.name===name&&s.officeId===officeId);
-    if(dup){ skipped++; return; }
-
-    const ego=r.egogram||{};
-    const enn=mapEnnType(r);
-    const lsrpTotal=n(r.lsrp?.total);
-    const lsrpShort=r.lsrpLevelShort||getLSRPLabel(lsrpTotal).short;
-
-    const rec={
-      id:uid(), corpId, officeId, name,
-      role:'一般職',
-      task:0, social:0, p:0, m:0, ksa:0,
-      ego:{
-        CP:n(ego.CP),NP:n(ego.NP),A:n(ego.A),FC:n(ego.FC),AC:n(ego.AC)
-      },
-      enn,
-      lsrp:lsrpTotal>0?{total:lsrpTotal,levelShort:lsrpShort}:null,
-      importedFrom:'mitsumeru_scan',
-      importedAt:new Date().toISOString()
-    };
-    allStaff.push(rec);
-    created++;
-  });
-
-  save('nagi_staff',allStaff);
-  refreshCorpSelector();
-  refreshOfficeSelectors();
-  renderCurrentTab();
-  showUnlinkedScoreNotice();   // board#677：画面の上のお知らせも、今の職員で出し直す
-  closeModal('modal-bulk-import');
-  alert(`✅ インポート完了\n新規登録: ${created}件\nスキップ（重複）: ${skipped}件\n\nTask/Social/PM/KSAはスタッフ編集から補完してください。`);
-}
-
-// ════════════════════════════════════════════════════
-//  インポートモーダル タブ切替
-// ════════════════════════════════════════════════════
-
-function switchImportTab(tab){
-  ['mitsumeru','pm','ta'].forEach(t=>{
-    document.getElementById(`import-${t}`).style.display=t===tab?'block':'none';
-    document.getElementById(`itab-${t}`).classList.toggle('active',t===tab);
-  });
-}
-
-// ════════════════════════════════════════════════════
-//  PMスキャン インポート
-// ════════════════════════════════════════════════════
-
-function parsePMImportJSON(){
-  const raw=(document.getElementById('pm-import-ta').value||'').trim();
-  if(!raw) return null;
-  try{ const d=JSON.parse(raw); return Array.isArray(d)?d:[d]; }catch(e){ return null; }
 }
 
 // ════════════════════════════════════════════════════
@@ -2765,7 +2620,14 @@ const NAGI_NOROSTER_MSG = 'この端末に職員台帳が無いので、辞め�
 function goneRosterCheck(){
   let roster=[]; try{ roster=JSON.parse(localStorage.getItem('kanade_roster_staff')||'[]'); }catch{ roster=[]; }
   const linked = getAllStaff().filter(s=>s&&s.rosterId).length + getRetired().filter(s=>s&&s.rosterId).length;
-  if(!Array.isArray(roster)||!roster.length) return { count:0, noRoster: linked>0, isGone:()=>false };
+  // board#678 の3：職員台帳が空でも、職員台帳の「消した印」（kanade_roster_deleted）にある番号の人は外す
+  if(!Array.isArray(roster)||!roster.length){
+    let del=[]; try{ del=JSON.parse(localStorage.getItem('kanade_roster_deleted')||'[]'); }catch{ del=[]; }
+    const ids = new Set((Array.isArray(del)?del:[]).map(d=>d&&d.id).filter(Boolean));
+    const isGone = s => !!(s && s.rosterId && ids.has(s.rosterId));
+    const count = getAllStaff().filter(isGone).length + getRetired().filter(isGone).length;
+    return { count, noRoster: linked-count>0, isGone };
+  }
   const ids = new Set(roster.map(s=>s&&s.id).filter(Boolean));
   const isGone = s => !!(s && s.rosterId && !ids.has(s.rosterId));
   return { count: getAllStaff().filter(isGone).length + getRetired().filter(isGone).length, noRoster:false, isGone };
@@ -2795,13 +2657,16 @@ function stripGoneRosterStaff(){
     save('nagi_staff', getAllStaff().map(s=>g.isGone(s)?stripScan(s):s));
     saveRetiredList(getRetired().map(s=>g.isGone(s)?stripScan(s):s));
   }
-  // 外さなかった時（この端末に職員台帳が無い）は、画面の上に1行出す
+  showNoRosterNotice(g.noRoster);
+  return g.count;
+}
+// 外さなかった時（この端末に職員台帳が無い）は、画面の上に1行出す。つながった職員が居なくなったら消す（board#678 の2）
+function showNoRosterNotice(noRoster){
   let box=document.getElementById('nagi-noroster-notice');
-  if(g.noRoster){
+  if(noRoster){
     if(!box){ box=document.createElement('div'); box.id='nagi-noroster-notice'; box.style.cssText='padding:8px 12px;margin:8px;border:1px solid var(--warn,#e65100);border-radius:6px;font-size:0.8rem;'; document.body.insertBefore(box, document.body.firstChild); }
     box.textContent='⚠️ '+NAGI_NOROSTER_MSG+'。';
   } else if(box) box.remove();
-  return g.count;
 }
 
 function autoSyncAll(){
@@ -2999,114 +2864,6 @@ function executeUnifiedImport(){
     pmItems.length?`🎯 PMスキャン：更新 ${pmUpdated}件 / 未マッチ ${pmNotFound}件`:'',
   ].filter(Boolean).join('\n')+(noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:'');
   alert(`✅ インポート完了\n\n${msg}${taNotFound+pmNotFound>0?'\n\n💡 未マッチは、先に職員台帳から取り込んで（「🔄 診断データを同期」）から、TA/PMを再インポートしてください。':''}`);
-}
-
-function previewPMImport(){
-  const arr=parsePMImportJSON();
-  const el=document.getElementById('pm-preview');
-  if(!arr){ el.innerHTML='<span style="color:var(--danger);">❌ JSONの形式が正しくありません</span>'; return; }
-  const pmItems=arr.filter(r=>r.type==='pm_assessment'||r.p!=null);
-  const offices=new Set(pmItems.map(r=>r.office).filter(Boolean));
-  el.innerHTML=`<div style="background:var(--surface);border-radius:6px;padding:10px;border:1px solid var(--border);">
-    <div style="margin-bottom:6px;"><span style="color:var(--accent2);">✅ ${pmItems.length}件</span> のPM結果を検出しました</div>
-    <div style="font-size:0.72rem;color:var(--sub);">事業所: ${esc([...offices].join('、')||'─')}</div>
-    <div style="font-size:0.72rem;color:var(--warn);margin-top:6px;">⚠️ 名前＋事業所でマッチング。管理者・リーダーのスタッフレコードに P/M を上書きします。</div>
-  </div>`;
-}
-
-function executePMImport(){
-  const arr=parsePMImportJSON();
-  if(!arr){ alert('JSONの形式が正しくありません'); return; }
-  const pmItems=arr.filter(r=>r.type==='pm_assessment'||r.p!=null);
-  if(!pmItems.length){ alert('PMスキャンのデータが見つかりません'); return; }
-  if(!confirm(`${pmItems.length}件のPM結果でスタッフを更新します。よろしいですか？`)) return;
-
-  const allStaff=getAllStaff();
-  const allOffices=getAllOffices();
-  let updated=0, notFound=0, noCorp=0;
-
-  pmItems.forEach(r=>{
-    const name=(r.name||'').trim();
-    if(!name){ notFound++; return; }
-    if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
-    let staff=findStaffSameCorp(allStaff,allOffices,r);
-    if(!staff){ notFound++; return; }
-    if(withdrawnSkip(staff, r.savedAt)) return;   // board#647
-    if(r.p!=null) staff.p=Number(r.p)||0;
-    if(r.m!=null) staff.m=Number(r.m)||0;
-    if(r.pmStyle) staff.pmStyle=r.pmStyle;
-    staff.pmImportedAt=new Date().toISOString();
-    // 役職が一般職のままなら管理者クラスに昇格
-    if(staff.role==='一般職') staff.role='管理者クラス';
-    updated++;
-  });
-
-  save('nagi_staff',allStaff);
-  renderCurrentTab();
-  closeModal('modal-bulk-import');
-  alert(`✅ PMインポート完了\n更新: ${updated}件\nスキップ（未マッチ）: ${notFound}件`+(noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:''));
-}
-
-// ════════════════════════════════════════════════════
-//  TAスキャン インポート
-// ════════════════════════════════════════════════════
-
-function parseTAImportJSON(){
-  const raw=(document.getElementById('ta-import-ta').value||'').trim();
-  if(!raw) return null;
-  try{ const d=JSON.parse(raw); return Array.isArray(d)?d:[d]; }catch(e){ return null; }
-}
-
-function previewTAImport(){
-  const arr=parseTAImportJSON();
-  const el=document.getElementById('ta-preview');
-  if(!arr){ el.innerHTML='<span style="color:var(--danger);">❌ JSONの形式が正しくありません</span>'; return; }
-  const taItems=arr.filter(r=>r.type==='team_assessment'||r.task!=null);
-  const offices=new Set(taItems.map(r=>r.office).filter(Boolean));
-  el.innerHTML=`
-    <div style="background:var(--surface);border-radius:6px;padding:10px;border:1px solid var(--border);">
-      <div style="margin-bottom:6px;"><span style="color:var(--accent2);">✅ ${taItems.length}件</span> のTA結果を検出しました</div>
-      <div style="font-size:0.72rem;color:var(--sub);">事業所: ${esc([...offices].join('、')||'─')}</div>
-      <div style="font-size:0.72rem;color:var(--warn);margin-top:6px;">⚠️ 名前＋事業所でマッチング。一致しない場合はスキップします。</div>
-    </div>`;
-}
-
-function executeTAImport(){
-  const arr=parseTAImportJSON();
-  if(!arr){ alert('JSONの形式が正しくありません'); return; }
-  const taItems=arr.filter(r=>r.type==='team_assessment'||r.task!=null);
-  if(!taItems.length){ alert('TAスキャンのデータが見つかりません'); return; }
-  if(!confirm(`${taItems.length}件のTA結果でスタッフを更新します。よろしいですか？`)) return;
-
-  const allStaff=getAllStaff();
-  const allOffices=getAllOffices();
-  let updated=0, notFound=0, noCorp=0;
-
-  taItems.forEach(r=>{
-    const name=(r.name||'').trim();
-    if(!name){ notFound++; return; }
-    if(!(r.corp||'').trim()){ noCorp++; return; }  // board#618：法人が無いと同じ人を探せない（12/10 設計の決め②）
-
-    // board#618 2-2：同じ法人の中だけで探す（事業所が分からなければ、同じ法人で名前が1人だけの時）
-    let staff=findStaffSameCorp(allStaff,allOffices,r);
-
-    if(!staff){ notFound++; return; }
-    if(withdrawnSkip(staff, r.savedAt)) return;   // board#647
-
-    // Task/Social/KSA を上書き
-    if(r.task!=null)   staff.task=Number(r.task)||0;
-    if(r.social!=null) staff.social=Number(r.social)||0;
-    if(r.ksa!=null)    staff.ksa=Number(r.ksa)||0;
-    if(r.slStage)      staff.slStage=r.slStage;
-    if(r.ksaGap!=null) staff.ksaGap=parseFloat(r.ksaGap)||0;
-    staff.taImportedAt=new Date().toISOString();
-    updated++;
-  });
-
-  save('nagi_staff',allStaff);
-  renderCurrentTab();
-  closeModal('modal-bulk-import');
-  alert(`✅ TAインポート完了\n更新: ${updated}件\nスキップ（未マッチ）: ${notFound}件`+(noCorp?`\n⚠️ 法人が書かれていないため取り込めなかった ${noCorp}件`:''));
 }
 
 // ════════════════════════════════════════════════════
