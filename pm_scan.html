@@ -829,7 +829,7 @@ function exportCSV(){
   const roster=loadRoster();
   if(!roster.length){ alert('データがありません'); return; }
   const header='日付,法人,事業所,氏名,役職,P行動,M行動,PMスタイル';
-  const rows=roster.map(r=>[r.date,r.corp,r.office,r.name,r.role,r.p,r.m,r.pmStyle].map(csvSafe).join(','));
+  const rows=roster.map(r=>[r.date,r.corp,r.office,r.name,r.role,r.p,r.m,r.pmStyle].map(v=>`"${csvSafe(v).replace(/"/g,'""')}"`).join(','));
   const csv='﻿'+header+'\n'+rows.join('\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   const a=document.createElement('a'); a.href=url; a.download='pm_roster.csv'; a.click();

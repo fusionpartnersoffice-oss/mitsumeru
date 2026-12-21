@@ -963,7 +963,7 @@ function exportCSV() {
   if (!roster.length) { alert('データがありません'); return; }
   const header = '日付,法人,事業所,氏名,役割,Task,Social,KSA,KSAGap,SL段階';
   const rows = roster.map(r =>
-    [r.date, r.corp, r.office, r.name, r.role, r.task, r.social, r.ksa, r.ksaGap, r.slStage].map(csvSafe).join(',')
+    [r.date, r.corp, r.office, r.name, r.role, r.task, r.social, r.ksa, r.ksaGap, r.slStage].map(v=>`"${csvSafe(v).replace(/"/g,'""')}"`).join(',')
   );
   const csv = '﻿' + header + '\n' + rows.join('\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
