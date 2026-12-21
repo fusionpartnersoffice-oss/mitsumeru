@@ -849,8 +849,25 @@ function loadLocalRoster() {
 }
 
 // 画面に出す一覧：端末の分＋（管理者が開いている間だけ）クラウドの分
+// board#682：受検の窓口は、合言葉なしで届いた行でも、字の欄に数字・入れ子が入っていれば、そのまま受ける。
+// 画面に出す・書き出す前に、字の欄は字に（数字は字に直し、入れ子は空に）、点数のまとまりは入れ子だけ、
+// エニアグラムの上位3つは並びにそろえる。無い欄は無いまま。端末・クラウドに保存する中身は変えない
+const SCAN_TEXT_FIELDS = ['date', 'corp', 'office', 'name', 'sei', 'mei', 'seiKana', 'meiKana', 'nameKana', 'role', 'lsrpLevelShort', 'rcShort', 'ennTop1', 'ennTop2', 'ennTop3'];
+const scanText = v => (v == null || typeof v === 'string') ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const scanIsObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function scanRowForView(r) {
+  const o = { ...r };
+  for (const k of SCAN_TEXT_FIELDS) if (k in o) o[k] = scanText(o[k]);
+  for (const k of ['lsrp', 'egogram', 'rc', 'enneagram']) if (o[k] != null && !scanIsObj(o[k])) delete o[k];
+  if (o.enneagram && o.enneagram.top3 != null) {
+    const t = Array.isArray(o.enneagram.top3) ? o.enneagram.top3 : [];
+    o.enneagram = { ...o.enneagram, top3: t.filter(scanIsObj).map(x => ('name' in x ? { ...x, name: scanText(x.name) } : x)) };
+  }
+  return o;
+}
 function loadRoster() {
-  return _cloudView ? mergeRosterArrays(loadLocalRoster(), _cloudView) : loadLocalRoster();
+  const rows = _cloudView ? mergeRosterArrays(loadLocalRoster(), _cloudView) : loadLocalRoster();
+  return rows.filter(scanIsObj).map(scanRowForView);
 }
 
 function saveRosterList(r) { localStorage.setItem(ROSTER_KEY, JSON.stringify(r)); }
@@ -979,8 +996,8 @@ function renderRoster() {
   const fr = (document.getElementById('filter-rc')?.value || '');
 
   const filtered = roster.filter(r => {
-    if (fc && !r.corp.toLowerCase().includes(fc)) return false;
-    if (fo && !r.office.toLowerCase().includes(fo)) return false;
+    if (fc && !(r.corp || '').toLowerCase().includes(fc)) return false;
+    if (fo && !(r.office || '').toLowerCase().includes(fo)) return false;
     if (fl && !r.lsrpLevelShort?.includes(fl)) return false;
     if (fr && !r.rcShort?.includes(fr)) return false;
     return true;
@@ -1057,6 +1074,9 @@ async function clearRoster() {
   renderRoster();
 }
 
+// board#682：表計算で開いた時に、受検した人の字が式として動かないようにする（「=」「+」「-」「@」、タブ・改行で始まる字）。
+// 数だけの字（-3・+1.5 など）はそのまま。頭に「'」を付けると、Excel は式にせず字のまま出す（Excel で確かめた）
+function csvSafe(v) { const s = String(v ?? ''); return /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?$/.test(s) ? "'" + s : s; }
 function exportCSV() {
   const roster = loadRoster();
   if (roster.length === 0) { alert('保存されたデータがありません。'); return; }
@@ -1072,7 +1092,7 @@ function exportCSV() {
     r.enneagram?.top3?.[1]?.name?.split('｜')?.[1] || r.ennTop2,
     r.enneagram?.top3?.[2]?.name?.split('｜')?.[1] || r.ennTop3,
   ]);
-  const csv = [header, ...rows].map(r => r.map(v => `"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
+  const csv = [header, ...rows].map(r => r.map(v => `"${csvSafe(v).replace(/"/g,'""')}"`).join(',')).join('\n');
   const blob = new Blob(['﻿'+csv], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

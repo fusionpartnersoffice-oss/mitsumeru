@@ -906,7 +906,7 @@ function renderLeaveScreen() {
 // 第66条第1項：利用児童10人以下＝2以上。10人超＝2に、10を超えて5またはその端数を
 // 増すごとに1を加えて得た数以上（＝2＋⌈(利用児童数-10)÷5⌉）
 function calcShienStaffRequired(facility, roundMode) {
-  const n = facility.u1 || 0;
+  const n = Number(facility.u1) || 0;  // board#682：数でない字が入っていても「NaN名」にしない（966行と同じ形）
   if (n <= 0) return { required: 0, rawSum: 0 };
   const raw = n <= 10 ? 2 : 2 + Math.ceil((n - 10) / 5);
   // 法令上そのまま整数のため、切り上げ／切り下げの区別は実質発生しないが、
@@ -919,7 +919,7 @@ function calcShienStaffRequired(facility, roundMode) {
 // 規模による加算の一次資料は今回未確認のため、フラットに1名を必要数とする
 // （★規模が大きい事業所での複数配置要否は要追加確認・現時点では最低ラインのみ反映）
 function calcJihatsukanRequired(facility) {
-  const n = facility.u1 || 0;
+  const n = Number(facility.u1) || 0;  // board#682：数でない字が入っていても「NaN名」にしない（966行と同じ形）
   if (n === 0) return 0;
   return 1;
 }

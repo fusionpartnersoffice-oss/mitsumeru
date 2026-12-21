@@ -955,12 +955,15 @@ function exportRosterJSON() {
   });
 }
 
+// board#682：表計算で開いた時に、受検した人の字が式として動かないようにする（「=」「+」「-」「@」、タブ・改行で始まる字）。
+// 数だけの字（-3・+1.5 など）はそのまま。頭に「'」を付けると、Excel は式にせず字のまま出す（Excel で確かめた）
+function csvSafe(v) { const s = String(v ?? ''); return /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?$/.test(s) ? "'" + s : s; }
 function exportCSV() {
   const roster = loadRoster();
   if (!roster.length) { alert('データがありません'); return; }
   const header = '日付,法人,事業所,氏名,役割,Task,Social,KSA,KSAGap,SL段階';
   const rows = roster.map(r =>
-    [r.date, r.corp, r.office, r.name, r.role, r.task, r.social, r.ksa, r.ksaGap, r.slStage].join(',')
+    [r.date, r.corp, r.office, r.name, r.role, r.task, r.social, r.ksa, r.ksaGap, r.slStage].map(csvSafe).join(',')
   );
   const csv = '﻿' + header + '\n' + rows.join('\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
