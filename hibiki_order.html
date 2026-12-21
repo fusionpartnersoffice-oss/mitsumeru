@@ -91,7 +91,8 @@ h2{font-size:17px;margin-bottom:8px;}
 <script>
 'use strict';
 const KEY = 'hacchu_memo_v1', MAX = 9999;
-const CATS = [['daily', '日用品'], ['food', '食材'], ['diaper', 'オムツ類'], ['paper', '書類']];
+// 並びと名前は送る文のまとまりの順（board#691）。id は変えない（保存は今のまま読める）
+const CATS = [['food', '食べ物'], ['daily', '日用品'], ['diaper', 'おむつ'], ['paper', '書類']];
 // 初めの品物。[品名, 単位, 1つで何人分, 4日で何回, 食べる人（空＝全体の人数）, 一言]。食材の数は目安で、測った数ではない
 const FIRST = {
   daily: [['手袋L', '箱'], ['トイレットペーパー', '袋'], ['洗濯洗剤', '箱'], ['キッチンハイター', '本'], ['食器洗剤', '本'], ['ボディソープ', '個'], ['リンスインシャンプー', '個']],
@@ -133,13 +134,14 @@ function calc(i) {
 }
 // 頼む数。食材の qty は手で直した数（空＝計算のまま）、ほかの分類の qty は初め1
 const want = i => i.qty === null && isFood(i) ? calc(i) : i.qty;
-// 選ぶ形（ある・少ない・無い）。文に出るのは「少ない」「無い」だけ。頼む数は ask（空・0なら数を書かない）
+// 選ぶ形（ある・少ない・無い）。文に出るのは「少ない」「無い」で頼む数（ask）がある物だけ。数が空・0なら数が決まっていない物に出す
 const isPick = i => isFood(i) && i.mode === 'pick';
 const asked = i => i.pick === 'low' || i.pick === 'none';
-const inText = i => isPick(i) ? asked(i) : (isFood(i) || i.low) && want(i) > 0;
-const undecided = i => isPick(i) ? false : isFood(i) ? i.left !== null && want(i) === null : i.low && !(i.qty > 0);
+const inText = i => isPick(i) ? asked(i) && i.ask > 0 : (isFood(i) || i.low) && want(i) > 0;
+const undecided = i => isPick(i) ? asked(i) && !(i.ask > 0) : isFood(i) ? i.left !== null && want(i) === null : i.low && !(i.qty > 0);
 const still = i => isPick(i) ? i.pick === null : i.left === null;  // 食材の「まだ」
-const line = i => '・' + i.name + (isPick(i) ? '（' + PICKS.find(p => p[0] === i.pick)[1] + '）' + (i.ask > 0 ? ' ' + i.ask + i.unit : '') : ' ' + want(i) + i.unit);
+// 1行＝「・物の名前 ×数単位」。選ぶ形は後ろに（少ない）か（無い）
+const line = i => '・' + i.name + ' ×' + (isPick(i) ? i.ask + i.unit + '（' + PICKS.find(p => p[0] === i.pick)[1] + '）' : want(i) + i.unit);
 const clean = s => String(s).replace(/[\ud800-\udfff]/gu, '');  // 半分に切れた絵文字を除く（encodeURIComponent が止まるため）
 function makeText() {
   const out = [];
