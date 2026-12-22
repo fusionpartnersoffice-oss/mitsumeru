@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<title>響 朝の確かめ | Fusion Partners</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230b1929'/><text x='16' y='23' font-size='18' text-anchor='middle'>☀</text></svg>">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{--bg:#eef1f4;--panel:#fff;--navy:#0b1929;--text:#1a2535;--dim:#52616f;--border:#cfd7de;--go:#0f6b4f;}
+html{-webkit-text-size-adjust:100%;}
+body{background:var(--bg);color:var(--text);font:16px/1.6 'Hiragino Kaku Gothic ProN','Yu Gothic','Meiryo',sans-serif;padding-bottom:32px;overflow-wrap:anywhere;}
+:focus-visible{outline:3px solid #2f7fd1;outline-offset:1px;}
+.top{background:var(--navy);color:#fff;padding:4px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.top h1{font-size:17px;}
+.top a{color:#c5d2df;font-size:16px;display:flex;align-items:center;min-height:44px;text-decoration:none;}
+main{max-width:640px;margin:0 auto;padding:12px;}
+ol{list-style:none;display:flex;flex-direction:column;gap:8px;}
+.item{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);font:inherit;color:inherit;text-align:left;cursor:pointer;touch-action:manipulation;}
+.item .no{flex:none;font-weight:bold;color:var(--dim);}
+.item .txt{flex:1;}
+.item .mark{flex:none;min-width:4em;text-align:center;font-weight:bold;border-radius:6px;padding:2px 6px;}
+.item[aria-pressed="true"]{background:#e3f2ec;border-color:var(--go);}
+.item[aria-pressed="true"] .txt{color:var(--dim);}
+.item[aria-pressed="true"] .mark{background:var(--go);color:#fff;}
+.ask{margin-top:16px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
+.ask h2{font-size:16px;margin-bottom:4px;}
+.ask ul{padding-left:1.2em;}
+</style>
+</head>
+<body>
+<div class="top"><h1>響 朝の確かめ</h1><a href="./hibiki_hub.html">← 響の一覧へ</a></div>
+<main>
+<ol id="list">
+<li><button type="button" class="item" aria-pressed="false"><span class="no">1</span><span class="txt">バイタル：体温・血圧・脈拍・酸素の4つ（夜勤が測った数字）を見る → おかしい人を測り直す</span><span class="mark"></span></button></li>
+<li><button type="button" class="item" aria-pressed="false"><span class="no">2</span><span class="txt">利用者の様子：弄便・体調・皮膚など、急ぎの物</span><span class="mark"></span></button></li>
+<li><button type="button" class="item" aria-pressed="false"><span class="no">3</span><span class="txt">申し送りノート</span><span class="mark"></span></button></li>
+<li><button type="button" class="item" aria-pressed="false"><span class="no">4</span><span class="txt">夜勤の後始末：洗い物・汚れ物</span><span class="mark"></span></button></li>
+<li><button type="button" class="item" aria-pressed="false"><span class="no">5</span><span class="txt">カイポケの今日の一覧：自分の担当と時間</span><span class="mark"></span></button></li>
+<li><button type="button" class="item" aria-pressed="false"><span class="no">6</span><span class="txt">物の残り：オムツ類・手袋・おかゆ</span><span class="mark"></span></button></li>
+<li><button type="button" class="item" aria-pressed="false"><span class="no">7</span><span class="txt">新しく貼られた紙：勤務表の変更など</span><span class="mark"></span></button></li>
+</ol>
+<section class="ask">
+<h2>相手に頼む</h2>
+<ul>
+<li>動く人には、まとめて頼む</li>
+<li>動かない人には、1つずつ頼み、終わったら次を頼む</li>
+</ul>
+</section>
+</main>
+<script>
+// 済みの印は端末の中だけ。日付（端末の時刻の年月日）が変わったら全部まっさらに戻す（board#692）
+const KEY = 'hibiki_asa_v1';
+const btns = [...document.querySelectorAll('#list .item')];
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+let day = today(), done = new Set();
+// 読めない保存・別の日の保存は、まっさらとして扱う
+function load() {
+  day = today(); done = new Set();
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.d === day && Array.isArray(s.done)) s.done.forEach(n => { if (Number.isInteger(n) && n >= 0 && n < btns.length) done.add(n); });
+  } catch (e) {}
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ d: day, done: [...done] })); } catch (e) {} }
+function show() { btns.forEach((b, n) => { const on = done.has(n); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.querySelector('.mark').textContent = on ? '✓ 済み' : ''; }); }
+function check() { if (day !== today()) { load(); show(); } }
+btns.forEach((b, n) => b.addEventListener('click', () => {
+  check();
+  if (done.has(n)) done.delete(n); else done.add(n);
+  save(); show();
+}));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+window.addEventListener('pageshow', check);
+load(); show();
+</script>
+</body>
+</html>
