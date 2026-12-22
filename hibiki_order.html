@@ -356,7 +356,8 @@ function makeRow(i) {
     nums.forEach(n => n.draw(skip));
   } };
 }
-function toggle(id) { openId = id; build(); const r = rows.find(x => x.id === id); if (r) r.root.scrollIntoView({ block: 'nearest' }); }
+// 直すを開いた品物が閉じた見出しの中へ移った時（置き場を変えた時など）は、先にその見出しを開く（board#691 QA）
+function toggle(id) { openId = id; build(); const r = rows.find(x => x.id === id); if (r) { r.sec.open(); r.root.scrollIntoView({ block: 'nearest' }); } }
 // 並び：歩く順（置き場ごと）か分類ごと。送る文の並びは、どちらでも分類ごとのまま
 const where = i => isFood(i) ? i.place || 'none' : i.cat;
 const CATOF = { fridge: 'food', shelf: 'food', none: null };  // 歩く順の見出しで足した物の分類
@@ -388,7 +389,7 @@ function build() {
       body.append(el('div', { className: 'box' }, el('div', { className: 'line' }, p.box, '人で', d.box, '日分'), p.err, d.err,
         el('p', { className: 'note' }, '目安の数です。直せます（品物の「直す」から）。')));
     }
-    for (const i of sc.list) { const r = makeRow(i); rows.push(r); body.append(r.root); }
+    for (const i of sc.list) { const r = makeRow(i); r.sec = sc; rows.push(r); body.append(r.root); }
     if (!c) return sec;  // 置き場を決めていない物の所には、足す欄を出さない
     const box = el('input', { autocomplete: 'off', maxLength: 60, placeholder: (walk ? '品物' : label) + 'を足す', 'aria-label': label + 'に足す品名' }), err = el('p', { className: 'err' });
     const add = () => {
