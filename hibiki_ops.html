@@ -234,7 +234,7 @@ mark.std-hit{background:#ffe082;color:#1a1a1a;border-radius:2px;}
         </div>
         <p class="photo-warn" style="margin-top:8px;">写真に利用者・職員の顔や名前を写さないでください。</p>
         <div id="st-photoAdd"><label for="st-photoInput">写真（6枚まで・「登録する」を押した時に送ります）</label>
-        <input type="file" id="st-photoInput" accept="image/*" multiple onchange="addStdPhotos(this)"></div>
+        <input type="file" id="st-photoInput" accept="image/*" multiple style="min-height:44px;" onchange="addStdPhotos(this)"></div>
         <div id="st-photoList"></div>
         <div id="st-photoMsg" style="font-size:14px;color:var(--sub);margin-top:4px;" role="status"></div>
       </div>
@@ -483,7 +483,7 @@ function renderPersonRefChips() {
 //  B-1：運用標準書
 // ═══════════════════════════════════════════════
 function showStandardForm(editId) {
-  if (stdSubmitting) { alert('写真を送っています。終わるまでお待ちください。'); return; }  // 送っている間に別の標準書へ替えない（board#601 QA）
+  stdFormSeq++;  // 開き直した印（写真を送り終えた時に、同じフォームのままかを見る・board#601 QA）
   standardFormPersonRefs = [];
   document.getElementById('st-title').value = '';
   document.getElementById('st-purpose').value = '';
@@ -527,7 +527,6 @@ function showStandardForm(editId) {
   document.getElementById('standardForm').style.display = '';
 }
 function hideStandardForm() {
-  if (stdSubmitting) { alert('写真を送っています。終わるまでお待ちください。'); return; }
   document.getElementById('standardForm').style.display = 'none';
   if (opsPullDeferred) { opsPullDeferred = false; setTimeout(autoPullOps, 0); }  // ① 開いている間に待たせた読込（2026-11-27）
 }
@@ -536,11 +535,12 @@ async function submitStandardForm() {
   if (!title) { alert('タイトルを入力してください。'); return; }
   if (stdSubmitting) return;
   const noPhotos = document.getElementById('st-photoPlace').value === 'none';
-  const photoSub = noPhotos ? '' : document.getElementById('st-photoSub').value.trim();
+  let photoSub = document.getElementById('st-photoSub').value.trim();  // 「付けない」でも小分けの名前は残す（戻した時に残るように）
+  if (noPhotos && photoSub && !photoSubOk(photoSub)) photoSub = '';
   if (photoSub && !photoSubOk(photoSub)) { alert('小分けの名前は30字までで、「/」「\\」「.」で始めず、「\'」「\\」を入れないでください。'); return; }
   if (noPhotos) stdFormPhotos = stdFormPhotos.filter(p => !p.blob);  // 付けないにしたら、まだ送っていない写真は送らない
   // 写真を送る前に、どの施設・どの標準書か・欄の中身を全部取っておく（送り終えた後に画面から読まない・board#601 QA）
-  const facId = currentFacility.id;
+  const facId = currentFacility.id, seq = stdFormSeq;
   const editId = document.getElementById('standardForm').dataset.editId;
   const photos = stdFormPhotos, refs = [...standardFormPersonRefs], editBase = stdEditBase;
   const val = id => document.getElementById(id).value.trim();
@@ -580,6 +580,7 @@ async function submitStandardForm() {
     photos: photos.length ? photos.map(p => ({ fileId: p.fileId, caption: p.caption.trim() })) : undefined,  // 写真は入れず、場所と一言だけ
     noPhotos: noPhotos || undefined,  // 「この標準書には写真を付けない」
     photoSub: photoSub || undefined,  // 「運用標準書_写真」の中の小分けの名前（前に付けた写真は動かさない）
+    scr: OPS_APP_VERSION,  // 写真を知っている画面で保存した印（古い画面で直した物から写真を落とさないため・board#601）
     createdAt: prev?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     changes: (prev?.changes || []).slice(),
@@ -590,7 +591,7 @@ async function submitStandardForm() {
   // 変わった欄を記録する。中身も一言も変わっていなければ記録も更新時刻も増やさない（変えること15・2026-11-27）
   const note = form.note;
   const nv = v => (v == null || v === false) ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-  const fields = prev ? STD_CHANGE_FIELDS.filter(([k]) => nv(prev[k]) !== nv(entry[k])).map(([, l]) => l) : ['新規作成'];
+  const fields = prev ? [...new Set(STD_CHANGE_FIELDS.filter(([k]) => nv(prev[k]) !== nv(entry[k])).map(([, l]) => l))] : ['新規作成'];  // 同じ名前は1回だけ
   if (!fields.length && !note) {
     entry.updatedAt = prev.updatedAt;
   } else {
@@ -599,7 +600,7 @@ async function submitStandardForm() {
   const idx = currentFacility.modules.standards.findIndex(x => x.id === editId);
   if (idx >= 0) currentFacility.modules.standards[idx] = entry; else currentFacility.modules.standards.push(entry);
   saveCurrentFacility();
-  hideStandardForm();
+  if (stdFormSeq === seq) hideStandardForm();  // 送っている間に別の標準書・新規を開いていたら、そちらは閉じない
   renderStandards();
   if (fields.length || note) autoPushOps(editBase);  // 11 登録したら自動で送る（編集中に別の端末でも直されていたら知らせる）
 }
@@ -1023,7 +1024,7 @@ const OPS_PHOTO_URL = OPS_SYNC_URL + '-photo';
 const STD_PHOTO_MAX = 6, STD_PHOTO_SIDE = 1600;
 const photoSubOk = n => n.length <= 30 && !/^[\/\\.]/.test(n) && !/['\\\u0000-\u001f\u007f]/.test(n);  // 窓口と同じ決め
 const photoCache = new Map();  // fileId → 画面に出すURL（このページを開いている間だけ）
-let stdFormPhotos = [], stdSubmitting = false;
+let stdFormPhotos = [], stdSubmitting = false, stdFormSeq = 0;
 async function shrinkPhoto(file) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const k = Math.min(1, STD_PHOTO_SIDE / Math.max(bmp.width, bmp.height));
@@ -1187,7 +1188,7 @@ async function syncOps() {
 // 2026-11-16（設計発注）：送る・読み込むを分ける。syncOps（取り込みで端末の施設を消し得る）はボタンから呼ばない。
 // 送る：クラウドの施設は消さず、この端末の施設を足して（同じ施設は新しい方）保存する。送る前に件数を見せて確認する。
 // ═══ 自動の送る・読む（board#573・2026-11-27・設計書「追加（2026-11-27 16:4x）」） ═══
-const OPS_APP_VERSION = 2;                         // 14 画面の版。保存する文書に入れ、クラウドの版が新しければ送らない
+const OPS_APP_VERSION = 3;                         // 14 画面の版。保存する文書に入れ、クラウドの版が新しければ送らない
 const OPS_PUSH_PENDING_KEY = 'hibiki_ops_push_pending';
 const OPS_RELOAD_ALL_KEY = 'hibiki_ops_reload_all_v2';
 let opsPullDeferred = false;
@@ -1323,18 +1324,30 @@ function mergeStdTombs(...lists) {
   lists.forEach(l => (l || []).forEach(t => { if (t && t.id && (!m.has(t.id) || String(t.deletedAt) > String(m.get(t.id).deletedAt))) m.set(t.id, t); }));
   return [...m.values()];
 }
+// 古い画面（写真を知らない）で直した版を採る時は、もう一方の写真・付けない・小分けを引き継ぐ（board#601）
+const STD_PHOTO_KEYS = ['photos', 'noPhotos', 'photoSub'];
+function keepStdPhotos(st, other) {
+  if (!st || st.scr || !other || !STD_PHOTO_KEYS.some(k => other[k] !== undefined)) return st;
+  const c = JSON.parse(JSON.stringify(st));
+  STD_PHOTO_KEYS.forEach(k => { if (other[k] !== undefined) c[k] = JSON.parse(JSON.stringify(other[k])); else delete c[k]; });
+  return c;
+}
+const stdPhotoKey = st => JSON.stringify(STD_PHOTO_KEYS.map(k => st[k] === undefined ? null : st[k]));
 function mergeFacStandards(base, cf, lf) {
   const out = JSON.parse(JSON.stringify(base));
   out.modules = out.modules || {};
   const tombs = mergeStdTombs(cf.modules && cf.modules.stdDeleted, lf.modules && lf.modules.stdDeleted);
   const tombAt = new Map(tombs.map(t => [t.id, String(t.deletedAt)]));
   out.modules.stdDeleted = tombs;
-  const pick = new Map();
+  const pick = new Map(), alt = new Map();
   [...((cf.modules && cf.modules.standards) || []), ...((lf.modules && lf.modules.standards) || [])].forEach(st => {
     if (!st || !st.id) return;
     const cur = pick.get(st.id);
-    if (!cur || stdTime(st) > stdTime(cur)) pick.set(st.id, st);
+    if (!cur) pick.set(st.id, st);
+    else if (stdTime(st) > stdTime(cur)) { alt.set(st.id, cur); pick.set(st.id, st); }
+    else alt.set(st.id, st);
   });
+  pick.forEach((v, k) => pick.set(k, keepStdPhotos(v, alt.get(k))));
   pick.forEach((v, k) => { if (tombAt.has(k) && stdTime(v) <= tombAt.get(k)) pick.delete(k); });  // 消した時刻より古い版は戻さない
   const order = ((base.modules && base.modules.standards) || []).map(x => x.id);
   pick.forEach((v, k) => { if (!order.includes(k)) order.push(k); });
@@ -1361,7 +1374,8 @@ function planStdMerge(localF, cloudF) {
     if (tombAt.has(cs.id) && stdTime(cs) <= tombAt.get(cs.id)) return;  // 消したものは戻さない
     const ls = byId.get(cs.id);
     if (!ls) adds.push(cs);
-    else if (stdTime(cs) > stdTime(ls)) updates.push(cs);
+    else if (stdTime(cs) > stdTime(ls)) updates.push(keepStdPhotos(cs, ls));
+    else if (!ls.scr && stdPhotoKey(keepStdPhotos(ls, cs)) !== stdPhotoKey(ls)) updates.push(keepStdPhotos(ls, cs));  // 端末の方が新しくても、古い画面で直して写真が落ちた版なら写真だけ戻す
   });
   // 別の端末で消された標準書（消した時刻よりこの端末の版が古いもの）だけをこの端末からも消す。消していない分は消さない
   loc.forEach(ls => { if (tombAt.has(ls.id) && stdTime(ls) <= tombAt.get(ls.id)) removes.push(ls.id); });
