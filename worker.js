@@ -603,8 +603,15 @@ async function handleHibikiOps(request, env) {
   if (!doc || !Array.isArray(doc.facilities) || !Array.isArray(doc.deleted)) {
     return new Response(JSON.stringify({ ok: false, error: 'facilities・deletedの配列が必要です' }), { status: 400, headers });
   }
+  // 画面の版（board#601・設計の決め）：数なら一緒に残す。残してある版より古い画面からの PUT は 409 で断る（保存しない）
+  const ver = (typeof doc.appVersion === 'number' && Number.isFinite(doc.appVersion)) ? doc.appVersion : null;
+  let savedVer = 0;
+  try { const cur = JSON.parse(await kv.get(HIBIKI_OPS_KV_KEY) || 'null'); if (cur && typeof cur.appVersion === 'number') savedVer = cur.appVersion; } catch (e) { savedVer = 0; }
+  if ((ver || 0) < savedVer) {
+    return new Response(JSON.stringify({ ok: false, stale: true, error: '画面が古いので保存していません。ページを再読み込みしてください' }), { status: 409, headers });
+  }
   const savedAt = new Date().toISOString();
-  await kv.put(HIBIKI_OPS_KV_KEY, JSON.stringify({ facilities: doc.facilities, deleted: doc.deleted, savedAt }));
+  await kv.put(HIBIKI_OPS_KV_KEY, JSON.stringify(ver === null ? { facilities: doc.facilities, deleted: doc.deleted, savedAt } : { facilities: doc.facilities, deleted: doc.deleted, appVersion: ver, savedAt }));
   return new Response(JSON.stringify({ ok: true, savedAt }), { status: 200, headers });
 }
 
