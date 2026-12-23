@@ -483,6 +483,7 @@ function renderPersonRefChips() {
 //  B-1：運用標準書
 // ═══════════════════════════════════════════════
 function showStandardForm(editId) {
+  if (stdSubmitting) { alert('写真を送っています。終わるまでお待ちください。'); return; }  // 送っている間に別の標準書へ替えない（board#601 QA）
   standardFormPersonRefs = [];
   document.getElementById('st-title').value = '';
   document.getElementById('st-purpose').value = '';
@@ -526,6 +527,7 @@ function showStandardForm(editId) {
   document.getElementById('standardForm').style.display = '';
 }
 function hideStandardForm() {
+  if (stdSubmitting) { alert('写真を送っています。終わるまでお待ちください。'); return; }
   document.getElementById('standardForm').style.display = 'none';
   if (opsPullDeferred) { opsPullDeferred = false; setTimeout(autoPullOps, 0); }  // ① 開いている間に待たせた読込（2026-11-27）
 }
@@ -537,12 +539,23 @@ async function submitStandardForm() {
   const photoSub = noPhotos ? '' : document.getElementById('st-photoSub').value.trim();
   if (photoSub && !photoSubOk(photoSub)) { alert('小分けの名前は30字までで、「/」「\\」「.」で始めず、「\'」「\\」を入れないでください。'); return; }
   if (noPhotos) stdFormPhotos = stdFormPhotos.filter(p => !p.blob);  // 付けないにしたら、まだ送っていない写真は送らない
-  if (stdFormPhotos.some(p => p.blob)) {
+  // 写真を送る前に、どの施設・どの標準書か・欄の中身を全部取っておく（送り終えた後に画面から読まない・board#601 QA）
+  const facId = currentFacility.id;
+  const editId = document.getElementById('standardForm').dataset.editId;
+  const photos = stdFormPhotos, refs = [...standardFormPersonRefs], editBase = stdEditBase;
+  const val = id => document.getElementById(id).value.trim();
+  const form = {
+    purpose: val('st-purpose'), timing: val('st-timing'), goal: val('st-goal'), procedure: val('st-procedure'),
+    notes: val('st-notes'), references: val('st-references'),
+    timeSlot: document.getElementById('st-slot').value, category: document.getElementById('st-cat').value,
+    pinned: document.getElementById('st-pin').checked, note: val('st-changenote'),
+  };
+  if (photos.some(p => p.blob)) {
     if (!opsToken()) { alert('合言葉が設定されていないため、写真を送れません。ミツメルで合言葉を設定してから登録してください。'); return; }
     const msg = document.getElementById('st-photoMsg');
     stdSubmitting = true;
     try {
-      for (const p of stdFormPhotos) if (p.blob) {
+      for (const p of photos) if (p.blob) {
         msg.textContent = '写真を送っています…';
         p.fileId = await uploadStdPhoto(p.blob, photoSub);
         photoCache.set(p.fileId, p.url); delete p.blob;
@@ -554,23 +567,17 @@ async function submitStandardForm() {
       return;
     } finally { stdSubmitting = false; }
   }
+  if (!currentFacility || currentFacility.id !== facId) { alert('写真を送っている間に施設が替わったため、登録していません。'); return; }
   currentFacility.modules.standards = currentFacility.modules.standards || [];
-  const editId = document.getElementById('standardForm').dataset.editId;
   const prev = editId ? currentFacility.modules.standards.find(x => x.id === editId) : null;
   const entry = {
     id: editId || ('std' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
     title,
-    purpose: document.getElementById('st-purpose').value.trim(),
-    timing: document.getElementById('st-timing').value.trim(),
-    goal: document.getElementById('st-goal').value.trim(),
-    procedure: document.getElementById('st-procedure').value.trim(),
-    notes: document.getElementById('st-notes').value.trim(),
-    references: document.getElementById('st-references').value.trim(),
-    timeSlot: document.getElementById('st-slot').value,
-    category: document.getElementById('st-cat').value,
-    pinned: document.getElementById('st-pin').checked,
-    personRefs: [...standardFormPersonRefs],
-    photos: stdFormPhotos.length ? stdFormPhotos.map(p => ({ fileId: p.fileId, caption: p.caption.trim() })) : undefined,  // 写真は入れず、場所と一言だけ
+    purpose: form.purpose, timing: form.timing, goal: form.goal, procedure: form.procedure,
+    notes: form.notes, references: form.references,
+    timeSlot: form.timeSlot, category: form.category, pinned: form.pinned,
+    personRefs: refs,
+    photos: photos.length ? photos.map(p => ({ fileId: p.fileId, caption: p.caption.trim() })) : undefined,  // 写真は入れず、場所と一言だけ
     noPhotos: noPhotos || undefined,  // 「この標準書には写真を付けない」
     photoSub: photoSub || undefined,  // 「運用標準書_写真」の中の小分けの名前（前に付けた写真は動かさない）
     createdAt: prev?.createdAt || new Date().toISOString(),
@@ -581,7 +588,7 @@ async function submitStandardForm() {
     phase5sHistory: prev?.phase5sHistory || [],
   };
   // 変わった欄を記録する。中身も一言も変わっていなければ記録も更新時刻も増やさない（変えること15・2026-11-27）
-  const note = document.getElementById('st-changenote').value.trim();
+  const note = form.note;
   const nv = v => (v == null || v === false) ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
   const fields = prev ? STD_CHANGE_FIELDS.filter(([k]) => nv(prev[k]) !== nv(entry[k])).map(([, l]) => l) : ['新規作成'];
   if (!fields.length && !note) {
@@ -594,7 +601,7 @@ async function submitStandardForm() {
   saveCurrentFacility();
   hideStandardForm();
   renderStandards();
-  if (fields.length || note) autoPushOps(stdEditBase);  // 11 登録したら自動で送る（編集中に別の端末でも直されていたら知らせる）
+  if (fields.length || note) autoPushOps(editBase);  // 11 登録したら自動で送る（編集中に別の端末でも直されていたら知らせる）
 }
 function deleteStandard(id) {
   if (!confirm('この運用標準書を削除しますか？')) return;
