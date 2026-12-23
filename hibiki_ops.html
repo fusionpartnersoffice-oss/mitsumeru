@@ -483,6 +483,7 @@ function renderPersonRefChips() {
 //  B-1：運用標準書
 // ═══════════════════════════════════════════════
 function showStandardForm(editId) {
+  if (editId && editId === stdSendingId) { alert('写真を送っています。送り終えてから開いてください。'); return; }  // 送っている標準書は開き直させない（board#601 QA）
   stdFormSeq++;  // 開き直した印（写真を送り終えた時に、同じフォームのままかを見る・board#601 QA）
   standardFormPersonRefs = [];
   document.getElementById('st-title').value = '';
@@ -553,7 +554,7 @@ async function submitStandardForm() {
   if (photos.some(p => p.blob)) {
     if (!opsToken()) { alert('合言葉が設定されていないため、写真を送れません。ミツメルで合言葉を設定してから登録してください。'); return; }
     const msg = document.getElementById('st-photoMsg');
-    stdSubmitting = true;
+    stdSubmitting = true; stdSendingId = editId || null;
     try {
       for (const p of photos) if (p.blob) {
         msg.textContent = '写真を送っています…';
@@ -565,7 +566,7 @@ async function submitStandardForm() {
       msg.textContent = '';
       alert('写真を送れませんでした。登録はしていません。もう一度「登録する」を押してください。（' + e.message + '）');
       return;
-    } finally { stdSubmitting = false; }
+    } finally { stdSubmitting = false; stdSendingId = null; }
   }
   if (!currentFacility || currentFacility.id !== facId) { alert('写真を送っている間に施設が替わったため、登録していません。'); return; }
   currentFacility.modules.standards = currentFacility.modules.standards || [];
@@ -1024,7 +1025,7 @@ const OPS_PHOTO_URL = OPS_SYNC_URL + '-photo';
 const STD_PHOTO_MAX = 6, STD_PHOTO_SIDE = 1600;
 const photoSubOk = n => n.length <= 30 && !/^[\/\\.]/.test(n) && !/['\\\u0000-\u001f\u007f]/.test(n);  // 窓口と同じ決め
 const photoCache = new Map();  // fileId → 画面に出すURL（このページを開いている間だけ）
-let stdFormPhotos = [], stdSubmitting = false, stdFormSeq = 0;
+let stdFormPhotos = [], stdSubmitting = false, stdFormSeq = 0, stdSendingId = null;
 async function shrinkPhoto(file) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const k = Math.min(1, STD_PHOTO_SIDE / Math.max(bmp.width, bmp.height));
