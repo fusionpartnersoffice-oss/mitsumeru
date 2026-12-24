@@ -191,6 +191,8 @@ function upgrade(s) {
     // 食材以外で「少ない」を押していた物は「少ない」を選んだ形に写す。古い版で保存し直されて形が消えた物も選ぶ形にする
     if (once706 ? i.mode !== 'pick' : i.mode === undefined) {
       if (!isFood(i) && i.low) { i.pick = 'low'; i.ask = i.qty > 0 ? i.qty : null; }
+      // 今の文に出ている食材（頼む数が1以上）は、同じ数のまま「少ない」にする。文から外さない（board#706・設計）
+      if (once706 && isFood(i)) { const was = S; S = s; const n = want(i); S = was; if (n > 0) { i.pick = 'low'; i.ask = n; } }
       i.mode = 'pick';
     }
   }
