@@ -357,8 +357,10 @@ function makeRow(i) {
     if (food) {
       left.draw(skip);
       call(left.box, 'の残り'); call(less, 'の残りを1つ減らす'); call(more, 'の残りを1つ増やす'); call(undo, 'の残りを、まだ数えていないに戻す');
-      // 計算の案内は「直す」を開いた時だけ（board#706）
-      note.textContent = hand ? '手で直した' : i.left === null ? '残りはまだ数えていません' : openId !== i.id ? ''
+      // 計算の案内は「直す」を開いた時だけ。数が出ずに文から外れる時は、閉じていても1行出す（board#706）
+      note.textContent = hand ? '手で直した' : i.left === null ? '残りはまだ数えていません'
+        : want(i) === null ? '数が出ないので、文に入りません（頼む数を入れるか、直すで' + (!i.per || !i.times ? '何人分と何回' : '人数と日数') + 'を入れてください）'
+        : openId !== i.id ? ''
         : !i.per || !i.times ? '何人分と何回を入れると、次から計算します'
         : eaters(i) === null || S.days === null ? '人数と日数を入れると、計算します'
         : eaters(i) + '人×' + i.times + '回' + (S.days === 4 ? '' : '×' + S.days + '日÷4日') + '÷' + i.per + '人分−残り' + i.left;
