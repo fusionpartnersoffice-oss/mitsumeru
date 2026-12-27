@@ -5069,8 +5069,8 @@ ${prevNight ? `
 P（事実）：${prevNight.p}
 V（ノイズ）：${prevNight.v}
 G（気づき）：${prevNight.g}
-※上の「今日の終わり方」のポモ・ノイズの件数には、この前の夜の分 ${prevNight.n}件を含む
-` : ''}
+${(prevNight.pomo || prevNight.noise) ? `※上の「今日の終わり方」の${[prevNight.pomo ? `ポモ${prevNight.totalPomo}個のうち前の夜の分 ${prevNight.pomo}個` : '', prevNight.noise ? `ノイズ${prevNight.totalNoise}件のうち前の夜の分 ${prevNight.noise}件` : ''].filter(Boolean).join('、')}
+` : ''}` : ''}
 以下のルールを厳守してください：
 - 客観的な事実のみ抽出。感情的な脚色・推測・ハルシネーション禁止。マークダウン装飾禁止（#・##・太字の多用禁止）
 - 該当事実がない場合は「特になし」と明記。語尾は「です・ます」調
@@ -5228,8 +5228,13 @@ async function generateEvening() {
   const p = todayMemos.filter(m=>m.tag==='P').map(m=>m.content).join(' / ') || 'なし';
   const v = todayMemos.filter(m=>m.tag==='V').map(m=>m.content).join(' / ') || 'なし';
   const g = todayMemos.filter(m=>m.tag==='G').map(m=>m.content).join(' / ') || 'なし';
+  // 「今日の終わり方」の数（computeDayClose の pomoTotal・noiseCount）と同じ数え方で、前の夜の分を数える
   const prevNightForAI = prevNight.list.length ? {
-    label: prevNight.label, n: prevNight.list.length,
+    label: prevNight.label,
+    pomo: prevNight.list.filter(m => m.tag === 'P').reduce((s, m) => s + (m.pomos || 0), 0),
+    noise: prevNight.list.filter(m => m.tag === 'V').length,
+    totalPomo: memos.filter(m => m.tag === 'P').reduce((s, m) => s + (m.pomos || 0), 0),   // ＝ close.pomoTotal
+    totalNoise: memos.filter(m => m.tag === 'V').length,                                    // ＝ close.noiseCount
     p: prevNight.list.filter(m=>m.tag==='P').map(m=>m.content).join(' / ') || 'なし',
     v: prevNight.list.filter(m=>m.tag==='V').map(m=>m.content).join(' / ') || 'なし',
     g: prevNight.list.filter(m=>m.tag==='G').map(m=>m.content).join(' / ') || 'なし',
