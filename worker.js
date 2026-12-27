@@ -458,7 +458,8 @@ async function handleAnalyzeProxy(request, env) {
   if (!claudeRes.ok || data.error) {
     return new Response(JSON.stringify({ error: data.error?.message || 'Claude API error' }), { status: 502, headers });
   }
-  return new Response(JSON.stringify({ content: data.content || [] }), { status: 200, headers });
+  // board#707：上限で切れたかを画面で分かるよう、stop_reason も返す（足すだけ。今の呼び出し元は content だけ読む）
+  return new Response(JSON.stringify({ content: data.content || [], stop_reason: data.stop_reason || null }), { status: 200, headers });
 }
 
 // ===== アクセス解析（簡易・自前実装） =====
