@@ -3302,6 +3302,9 @@ function summaryCarryOverRule() {
   return '- 日次記録の行の中に「（12/2の分）」のように別の日付が書かれていたら、その出来事はその日付として扱うこと。見出しの日付に読み替えないこと\n' +
     `- 済んだ出来事に、今（生成した日時 ${now}）より後の日時を付けないこと`;
 }
+// board#707：週次・月次の返事の上限。今日のまとめ（runAIEveningAnalysis）と同じ8000。
+// 12/27の週次は既定4000で4,502字まで書いて切れた（1字あたり約0.9）。8000なら約9,000字まで入る
+const SUMMARY_MAX_TOKENS = 8000;
 const SUMMARY_TASK_STATUS_RULE = '- ダッシュボード・日次記録で済んだ用事は「済み」、要らなくなった用事は「（理由）により終了」と書くこと。消さないこと。予定の日時はダッシュボードを正とすること（board#574）';
 // board#574 再提出（設計判断①）：前提ファイルを渡さない月次用。「上の前提より新しい」の一文を入れない。
 function formatDashboardBlockNoPremise(dash) {
@@ -3542,10 +3545,10 @@ function startPrivateTokenQRScanFallback() {
 // 2026-07-21：Workerプロキシ方式へ移行（app.htmlが2026-07-19に移行済みの安全な方式に合わせる）。
 // ブラウザから直接api.anthropic.comを叩かなくなり、CORS回避のためのブラウザセキュリティ
 // 無効化案内が不要になる。SYNC_URLは既存のcloud同期用定数を流用（1397行目付近で定義済み）。
-function callClaude(prompt, onSuccess, onError, maxTokens) {
+function callClaude(prompt, onSuccess, onError, maxTokens, cutNote) {
   // 設計指摘（2026-07-26）：出力の揺れが大きいとの指摘を受け、temperatureを低めに固定。
   // mitsumeru_app.html/mitsumeru_lite.htmlはmitsumeruCallClaudeを使っていないため影響なし。
-  mitsumeruCallClaude('mitsumeru_private_api_key', prompt, onSuccess, onError, maxTokens, SYNC_URL, 0.4);
+  mitsumeruCallClaude('mitsumeru_private_api_key', prompt, onSuccess, onError, maxTokens, SYNC_URL, 0.4, cutNote);
 }
 
 const courseData = {
@@ -5965,7 +5968,7 @@ ${records.join('\n\n')}
 ## HP/MP推移と傾向
 （平均値・最高・最低・消耗した日とその要因の分析）
 ## 確定した日付・待っていること
-（記録と前提に書かれている、確定した日付・手続き・返信待ち・日程が未確定の事項を、漏れなく箇条書きにする。退職日・入職日・面談・提出期限・連絡待ちなど。記録に無ければ「特になし」。日付が未確定のものは「未確定」と書く）
+（記録と前提に書かれている、確定した日付・手続き・返信待ち・日程が未確定の事項を、漏れなく箇条書きにする。退職日・入職日・面談・提出期限・連絡待ちなど。記録に無ければ「特になし」。日付が未確定のものは「未確定」と書く。後の日の記録やダッシュボードで済んだ・断った・やめたと書かれている用事は、待っている事として書かない。書くなら「済み」か「（理由）により終了」と添える）
 ## 今週の主な成果
 ## 消耗パターン分析
 （どんな状況・タスクでエネルギーが下がったか）
@@ -5985,7 +5988,8 @@ ${records.join('\n\n')}
       // FP-0132是正（2026-08-09）：日付キーは過去分の保存用に残す。読み出し側は閲覧日ではなく
       // この固定キー'latest'だけを見るので、生成日と閲覧日が異なっても必ず見つかる。
     },
-    err  => { loading.style.display='none'; box.textContent='エラー：'+err; box.classList.add('visible'); }
+    err  => { loading.style.display='none'; box.textContent='エラー：'+err; box.classList.add('visible'); },
+    SUMMARY_MAX_TOKENS, true   // board#707：既定4000で途中で切れていた。切れた時は末尾に知らせを足す
   );
 }
 
@@ -6084,7 +6088,8 @@ ${records.join('\n\n')}
       // \u898B\u3064\u304B\u3089\u306A\u3044\uFF08week\u3068\u540C\u578B\u306EFP-0009/FP-0132\uFF09\u3002'latest'\u56FA\u5B9A\u30AD\u30FC\u3078\u3082\u4FDD\u5B58\u3057\u3066\u3001
       // \u8AAD\u307F\u8FBC\u307F\u5074\uFF08'latest'\u3092\u898B\u308B\uFF09\u3068\u5BFE\u3067\u78BA\u5B9F\u306B\u898B\u3064\u304B\u308B\u3088\u3046\u306B\u3059\u308B\u3002
     },
-    err  => { loading.style.display='none'; box.textContent='\u30A8\u30E9\u30FC\uFF1A'+err; box.classList.add('visible'); }
+    err  => { loading.style.display='none'; box.textContent='\u30A8\u30E9\u30FC\uFF1A'+err; box.classList.add('visible'); },
+    SUMMARY_MAX_TOKENS, true   // board#707：週次と同じ
   );
 }
 

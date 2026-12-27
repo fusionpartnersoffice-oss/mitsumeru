@@ -18,6 +18,7 @@ const MITSUMERU_MSG = {
   apiKeyConfiguredShort: (preview) => `✅ 設定済みです（${preview}...）`,
   apiKeyPromptBody: 'AnthropicのAPIキーを入力してください：\n\n取得方法：console.anthropic.com → API Keys → Create Key',
   apiKeyNotConfigured: 'APIキーが設定されていません。設定タブ → APIキー欄で設定してください。',
+  cutByMaxTokens: '\n\n（ここで途中で切れました。もう一度作ると直るかもしれません）',
 };
 
 // localStorageから既存キーを取得する（未設定ならnull）
@@ -50,7 +51,9 @@ function mitsumeruPromptApiKey(storageKey) {
 // CORS回避のためのブラウザセキュリティ無効化案内が不要）。
 // 省略時は直接fetch（旧方式・過渡的に残す。3ファイル全てプロキシ統一後は
 // このオプション自体を撤去する想定。設計：06_イノベーション\ミツメル_共通コア化_柱A設計書_v1_20260721.md）
-function mitsumeruCallClaude(storageKey, promptText, onSuccess, onError, maxTokens, proxyUrl, temperature) {
+// cutNote（board#707）：true を渡した呼び出し元だけ、返事が上限で切れた時（stop_reason が "max_tokens"）に
+// 文の末尾へ MITSUMERU_MSG.cutByMaxTokens を足す。省略時は今と同じ（何も足さない）。
+function mitsumeruCallClaude(storageKey, promptText, onSuccess, onError, maxTokens, proxyUrl, temperature, cutNote) {
   maxTokens = maxTokens || 4000;
   const key = mitsumeruGetApiKey(storageKey);
   if (!key) { onError(MITSUMERU_MSG.apiKeyNotConfigured); return; }
@@ -82,7 +85,8 @@ function mitsumeruCallClaude(storageKey, promptText, onSuccess, onError, maxToke
 
   request.then(r => r.json()).then(data => {
     if (data.error) { onError(typeof data.error === 'string' ? data.error : data.error.message); return; }
-    const text = data.content?.map(c => c.text || '').join('') || 'エラーが発生しました';
+    let text = data.content?.map(c => c.text || '').join('') || 'エラーが発生しました';
+    if (cutNote && data.stop_reason === 'max_tokens') text += MITSUMERU_MSG.cutByMaxTokens;
     onSuccess(text);
   }).catch(e => onError(e.message));
 }
