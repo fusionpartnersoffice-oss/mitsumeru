@@ -5026,7 +5026,7 @@ function buildDelayWithFlags(delayText, history) {
 async function runAIEveningAnalysis(promptContext) {
   const { tomorrow, delay, hp, mp, eveSummary, profileText, p, v, g, debugText,
           endHP, endMP, counts, lvBaseFormatted, dateStr, trend7, must, never, ego, enea1, rc, supplement,
-          try100, feedback, notebooklm, todayNotePublish,
+          try100, feedback, notebooklm, todayNotePublish, prevNight,
           jobSearchStatusText, isEmployed, employmentOverrideText } = promptContext;
 
   const hpNum = parseInt(endHP), mpNum = parseInt(endMP);
@@ -5064,7 +5064,13 @@ Try100（明日やりたいこと）：${try100 || 'なし'}
 システムへの気づき・改善点：${feedback || 'なし'}
 NotebookLM要約：${notebooklm || 'なし'}
 本日のnote公開実績（自動検知・note-publish-watch）：${todayNotePublish || 'なし'}
-
+${prevNight ? `
+【前の夜（${prevNight.label}）に書いた分。今日した事・件数に入れない】
+P（事実）：${prevNight.p}
+V（ノイズ）：${prevNight.v}
+G（気づき）：${prevNight.g}
+※上の「今日の終わり方」のポモ・ノイズの件数には、この前の夜の分 ${prevNight.n}件を含む
+` : ''}
 以下のルールを厳守してください：
 - 客観的な事実のみ抽出。感情的な脚色・推測・ハルシネーション禁止。マークダウン装飾禁止（#・##・太字の多用禁止）
 - 該当事実がない場合は「特になし」と明記。語尾は「です・ます」調
@@ -5091,8 +5097,9 @@ NotebookLM要約：${notebooklm || 'なし'}
 - トーン厳守：同志として隣に立つ言葉（上から目線・励まし・慰め禁止）。命令形・断定形は「〜してみませんか」「〜でどうでしょう」に変換すること
 - 数字（done件数・停滞件数・HP/MP等）は、理由や文脈で薄めないこと。「3日連続高負荷だったので」のような理由付けを、数字の評価の前に置かないこと。数字をそのまま述べてから、必要なら理由を後ろに置くこと
 - 本文（SUMMARY_P/V/G・所見）で挙げた否定的な事実は、評価にも反映すること。本文で問題を挙げながら評価を下げないことは矛盾である
-
-以下の区切りマーカーを必ず使い、10セクションすべてを出力してください。他のテキストは不要です。
+${prevNight ? `- 【前の夜（${prevNight.label}）に書いた分】は今日した事ではない。SUMMARY_P/V/G・所見・件数に入れず、===PREV_NIGHT=== にだけ書くこと
+` : ''}
+以下の区切りマーカーを必ず使い、${prevNight ? 11 : 10}セクションすべてを出力してください。他のテキストは不要です。
 
 ===CALENDAR===
 確定アポ以外で①急・重要なタスクのみ。形式：HHMM ポモ数 タスク内容（1行1件）
@@ -5110,7 +5117,9 @@ NotebookLM要約：${notebooklm || 'なし'}
 浮き彫りになった問題・懸念・保留事項
 ===SUMMARY_G===
 今後の戦略やFusion OS構築に繋がる視点
-===TOMORROW_PLAN===
+${prevNight ? `===PREV_NIGHT===
+前の夜（${prevNight.label}）に書いた分の事実のみ（P・V・Gの順に短く）
+` : ''}===TOMORROW_PLAN===
 ポモ数は必ず数字で記載し省略禁止。以下の形式（最初に「急重度＝急ぎ度と重要度で決めた優先順位。①が最優先」と1行だけ書いてから、次の4行を書く。見出しの「急重度」以外で本文に急重度という語を使わない）：
 最優先タスク（急重度①）：内容（Xポモ）
 重要タスク（急重度②）：内容（Xポモ）
@@ -5153,7 +5162,8 @@ function parseAICalendarSections(text) {
     comment:  get('COMMENT','SUMMARY_P'),
     summaryP: get('SUMMARY_P','SUMMARY_V'),
     summaryV: get('SUMMARY_V','SUMMARY_G'),
-    summaryG: get('SUMMARY_G','TOMORROW_PLAN'),
+    summaryG: get('SUMMARY_G','(?:PREV_NIGHT|TOMORROW_PLAN)'),
+    prevNight: get('PREV_NIGHT','TOMORROW_PLAN'),   // board#707 D：前の夜の分が有る日だけ
     tomorrowPlan:    get('TOMORROW_PLAN','TOMORROW_MESSAGE'),
     tomorrowMessage: get('TOMORROW_MESSAGE','END')
   };
@@ -5205,9 +5215,25 @@ async function generateEvening() {
   const feedback    = document.getElementById('e-feedback').value.trim();
   const notebooklm  = document.getElementById('e-notebooklm').value.trim();
 
-  const p = memos.filter(m=>m.tag==='P').map(m=>m.content).join(' / ') || 'なし';
-  const v = memos.filter(m=>m.tag==='V').map(m=>m.content).join(' / ') || 'なし';
-  const g = memos.filter(m=>m.tag==='G').map(m=>m.content).join(' / ') || 'なし';
+  // board#707 D：頭に「（M/Dの夜）」「（M/Dの分」と書いた、評価する日の前の日の分は、今日の分と分けてAIへ渡す。
+  // コードで数える数（ポモ・ノイズの件数・HP/MPの締め）は今のまま（前の夜の分も入る）。
+  const prevNight = (() => {
+    const b = targetDate ? new Date(targetDate + 'T12:00:00') : new Date();
+    b.setDate(b.getDate() - 1);
+    const label = `${b.getMonth() + 1}/${b.getDate()}`;
+    const isPrev = m => { const x = String(m.content || '').match(/^（(\d{1,2})\/(\d{1,2})の(?:夜）|分)/); return !!x && `${+x[1]}/${+x[2]}` === label; };
+    return { label, isPrev, list: memos.filter(isPrev) };
+  })();
+  const todayMemos = memos.filter(m => !prevNight.isPrev(m));
+  const p = todayMemos.filter(m=>m.tag==='P').map(m=>m.content).join(' / ') || 'なし';
+  const v = todayMemos.filter(m=>m.tag==='V').map(m=>m.content).join(' / ') || 'なし';
+  const g = todayMemos.filter(m=>m.tag==='G').map(m=>m.content).join(' / ') || 'なし';
+  const prevNightForAI = prevNight.list.length ? {
+    label: prevNight.label, n: prevNight.list.length,
+    p: prevNight.list.filter(m=>m.tag==='P').map(m=>m.content).join(' / ') || 'なし',
+    v: prevNight.list.filter(m=>m.tag==='V').map(m=>m.content).join(' / ') || 'なし',
+    g: prevNight.list.filter(m=>m.tag==='G').map(m=>m.content).join(' / ') || 'なし',
+  } : null;
 
   const d1Reason = (document.getElementById('d1-reason') || {value:''}).value.trim();
   const d2Reason = (document.getElementById('d2-reason') || {value:''}).value.trim();
@@ -5332,7 +5358,7 @@ HP: ${hp}→${endHP} ／ MP: ${mp}→${endMP}
     profileText: getProfileText() + learningLogTextEvening, p, v, g, debugText,
     endHP, endMP, counts, lvBaseFormatted, dateStr, trend7,
     must: _eMust, never: _eNever, ego: _eEgo, enea1: _eEnea1, rc: _eRc, supplement,
-    try100, feedback, notebooklm, todayNotePublish,
+    try100, feedback, notebooklm, todayNotePublish, prevNight: prevNightForAI,
     jobSearchStatusText: jobSearchStatusEvening,
     isEmployed: employedEvening || hasFocusLineEvening,
     employmentOverrideText: employedEvening
@@ -5439,7 +5465,10 @@ ${aiResult.summaryP || '特になし'}
 ${aiResult.summaryV || '特になし'}
 
 気づき・視点（G）：
-${aiResult.summaryG || '特になし'}
+${aiResult.summaryG || '特になし'}${prevNightForAI ? `
+
+前の夜（${prevNightForAI.label}）に書いた分：
+${aiResult.prevNight || '特になし'}` : ''}
 
 ③今日の行動評価
 ${_block3Parts.join('\n\n')}
