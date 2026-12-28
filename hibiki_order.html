@@ -59,6 +59,9 @@ h2{font-size:17px;margin:0 4px 6px;}
 #text{display:block;resize:none;overflow:hidden;background:#f8fafb;line-height:1.7;}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;}
 details{margin:8px 0;}
+.log{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-bottom:6px;}
+.log pre{white-space:pre-wrap;font:inherit;font-size:14px;margin:4px 0;}
+.log .when{font-size:13px;color:var(--dim);font-weight:700;}
 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:15px;font-weight:700;}
 .taglist{display:grid;gap:6px;margin:6px 0;}
 .taglist div{display:flex;align-items:center;gap:8px;}
@@ -90,6 +93,7 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size
     <p id="count" class="note"></p>
     <div class="acts"><button id="copy" type="button">文を写す</button><button id="next" type="button">次の発注を始める</button></div>
     <p id="said" class="note" role="status"></p>
+    <details id="logbox"><summary id="logsum">文を出した日時の控え</summary><div id="loglist"></div></details>
     <details id="tagedit"><summary>札（残りの様子の言葉）を直す</summary><div id="tagbox"></div></details>
   </section>
 </main>
@@ -126,6 +130,7 @@ const grpOf = {}, rankOf = {};
 for (const [g, list] of Object.entries(FIRST)) list.forEach((n, k) => { grpOf[N(n)] = g; rankOf[N(n)] = k; });
 const $ = id => document.getElementById(id);
 const clean = s => String(s).replace(/[\ud800-\udfff]/gu, '');  // 半分に切れた絵文字を除く（encodeURIComponent が止まるため）
+const LOG_MAX = 100;
 let S, lastRaw = null, locked = false, openId = null, rows = [];
 
 // ── 文 ──
@@ -152,13 +157,13 @@ const smsHref = text => 'sms:' + telNo() + '?body=' + encodeURIComponent(text).r
 const newId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const item = (grp, name, hint = '') => ({ id: newId(), grp, name, hint, tag: null, hot: false, memo: '' });
 const hintOf = n => (HINTS.find(h => N(h[0]) === N(n)) || [, ''])[1];
-const fresh = () => ({ v: 2, to: '', tel: '', tags: TAGS.slice(), last: {}, sent: false, items: GRPS.flatMap(([g]) => FIRST[g].map(n => item(g, n, hintOf(n)))) });
+const fresh = () => ({ v: 2, to: '', tel: '', tags: TAGS.slice(), last: {}, log: [], sent: false, items: GRPS.flatMap(([g]) => FIRST[g].map(n => item(g, n, hintOf(n)))) });
 // 前の版の保存（v1）から写す。品物・宛名・番号・名前の直し・一言（hint）・足した品物を残す。数や残りなどは old に入れて消さずに持つ
 function fromV1(raw) {
   const o = JSON.parse(raw), str = v => typeof v === 'string' ? v : '';
   if (!o || o.v !== 1 || !Array.isArray(o.items)) throw new Error('形が違う');
   const src = o.items.filter(i => i && V1_GRP[i.cat] && str(i.name).trim());
-  const s = { v: 2, to: str(o.to).slice(0, 60), tel: str(o.tel).slice(0, 30), tags: TAGS.slice(), last: {}, sent: false, items: [], from: 'v1' };
+  const s = { v: 2, to: str(o.to).slice(0, 60), tel: str(o.tel).slice(0, 30), tags: TAGS.slice(), last: {}, log: [], sent: false, items: [], from: 'v1' };
   const v1added = o.added >= 1 || src.some(i => str(i.id).startsWith('k691-')), v1desk = o.added >= 2 || src.some(i => str(i.id).startsWith('k706-'));
   for (const i of src) {
     let name = i.name;
@@ -191,7 +196,9 @@ function parse(raw) {
   const last = {};
   if (o.last && typeof o.last === 'object') for (const [id, v] of Object.entries(o.last)) if (v && tag(v.tag)) last[id] = { tag: tag(v.tag), hot: v.hot === true };
   const tags = Array.isArray(o.tags) ? [...new Set(o.tags.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim().slice(0, 20)))].slice(0, 20) : TAGS.slice();
-  return { v: 2, to: str(o.to), tel: str(o.tel), tags, last, sent: o.sent === true, items, ...(o.from ? { from: str(o.from) } : {}) };
+  // 控え：文を出した日時と文の全部（新しい順・100件まで）
+  const log = Array.isArray(o.log) ? o.log.filter(x => x && typeof x.at === 'string' && !isNaN(Date.parse(x.at)) && typeof x.text === 'string').map(x => ({ at: x.at, text: x.text.slice(0, 5000) })).slice(0, LOG_MAX) : [];
+  return { v: 2, to: str(o.to), tel: str(o.tel), tags, last, log, sent: o.sent === true, items, ...(o.from ? { from: str(o.from) } : {}) };
 }
 function warn(msg, label, act) {
   const w = $('warn'); w.replaceChildren(msg); w.hidden = !msg;
@@ -238,7 +245,24 @@ const clearPicks = () => { for (const i of S.items) { i.tag = null; i.hot = fals
 function remember() {
   const on = S.items.filter(isOn);
   if (!on.length) return;
-  S.last = Object.fromEntries(on.map(i => [i.id, { tag: i.tag, hot: i.hot }])); S.sent = true; save();
+  S.last = Object.fromEntries(on.map(i => [i.id, { tag: i.tag, hot: i.hot }])); S.sent = true;
+  const text = makeText(), at = new Date().toISOString();
+  if (S.log[0] && S.log[0].text === text) S.log[0].at = at; else S.log = [{ at, text }, ...S.log].slice(0, LOG_MAX);
+  save(); drawLog();
+}
+const when = iso => { const d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+async function copyText(t, said) {
+  try { await navigator.clipboard.writeText(t); said.textContent = '写しました'; return true; }
+  catch (e) { said.textContent = '写せませんでした。文を長押しして「コピー」を押してください'; return false; }
+}
+// 控えの一覧。畳んだまま、開くと新しい順に1件ずつ写せる
+function drawLog() {
+  $('logsum').textContent = '文を出した日時の控え（' + S.log.length + '件）';
+  $('loglist').replaceChildren(...(S.log.length ? S.log.map(x => {
+    const said = el('span', { className: 'note', role: 'status' }), pre = el('pre', {}, x.text);
+    return el('div', { className: 'log' }, el('div', { className: 'when' }, when(x.at) + ' に文を出した'), pre,
+      el('div', { className: 'sub' }, el('button', { type: 'button', onclick: async () => { if (!await copyText(x.text, said)) { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); } } }, 'この文を写す'), said));
+  }) : [el('p', { className: 'note' }, '「ショートメールで送る」か「文を写す」を押すと、ここに日時と文が残ります（このスマホの中だけ）。')]));
 }
 
 // ── 画面 ──
@@ -318,7 +342,7 @@ function build() {
   $('nav').replaceChildren(...GRPS.map(([g, label]) => el('button', { type: 'button', onclick: () => $('sec-' + g).scrollIntoView() }, label)),
     el('button', { type: 'button', onclick: () => $('sec-send').scrollIntoView() }, '送る文'));
   $('to').value = S.to; $('tel').value = S.tel;
-  drawTags(); suggest(); refresh();
+  drawTags(); drawLog(); suggest(); refresh();
 }
 // 上の欄：打つと品物の候補が出る。無ければ、まとまりを1回選んで足す
 function suggest() {
