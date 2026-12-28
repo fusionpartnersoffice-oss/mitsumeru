@@ -71,6 +71,9 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size
 .taglist div{display:flex;align-items:center;gap:8px;}
 .taglist span{flex:1;}
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);border-top:1px solid var(--border);padding:10px 12px;}
+.undo{display:flex;align-items:center;gap:8px;max-width:656px;margin:0 auto 8px;font-size:14px;}
+.undo span{flex:1;}
+.undo button{flex:none;font-weight:700;}
 .bar a{display:flex;align-items:center;justify-content:center;max-width:656px;min-height:54px;margin:0 auto;background:var(--go);border-color:var(--go);color:#fff;font-weight:700;font-size:17px;text-decoration:none;}
 .bar a:not([href]){background:#dfe4e8;border-color:#dfe4e8;color:#52616f;cursor:default;}
 </style>
@@ -101,7 +104,7 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size
     <details id="tagedit"><summary>札（残りの様子の言葉）を直す</summary><div id="tagbox"></div></details>
   </section>
 </main>
-<div class="bar"><a id="sms" class="btn">ショートメールで送る</a></div>
+<div class="bar"><div id="undo" class="undo" role="status" hidden><span id="undotext"></span><button id="undobtn" type="button">戻す</button></div><a id="sms" class="btn">ショートメールで送る</a></div>
 <script>
 'use strict';
 // 保存は新しい置き場（v2）。前の版の置き場（v1）は読むだけで、書き換えも消しもしない（board#690）
@@ -308,7 +311,8 @@ function makeRow(i) {
   head.setAttribute('aria-label', i.name + (isOn(i) ? '、' + i.tag + (open ? '。押すと縮めます' : '。押すと開きます') : '。押すと「' + defTag(i) + '」で入ります'));
   // 「届いた」を押すと頼んだ印が消える。押さなくても他は全部使える
   root.append(i.req ? el('div', { className: 'top2' }, head, el('button', { type: 'button', className: 'got', 'aria-label': i.name + 'が届いた', onclick: () => {
-    i.req = null; i.again = null; save(); redraw(i);
+    const was = { i, req: i.req, again: i.again };
+    i.req = null; i.again = null; save(); redraw(i); showUndo(was);
   } }, '届いた')) : head);
   if (open) {
     const chips = el('div', { className: 'chips', role: 'group', 'aria-label': i.name + 'の残りの様子' }, ...tagsFor(i).map(t =>
@@ -427,6 +431,16 @@ function fitBar() {
 addEventListener('resize', fitBar);
 
 for (const k of ['to', 'tel']) $(k).oninput = e => { S[k] = clean(e.target.value); save(); refresh(); };
+// 「届いた」の取り消し。次の操作をするまで、下の帯に出す（押す回数は増やさない）
+let undo = null;
+function showUndo(was) { undo = was; $('undotext').textContent = '「' + was.i.name + '」を届いたにしました'; $('undo').hidden = false; fitBar(); }
+function hideUndo() { if (!undo) return; undo = null; $('undo').hidden = true; fitBar(); }
+$('undobtn').onclick = () => {
+  const u = undo; hideUndo(); if (!u || !S.items.includes(u.i)) return;
+  u.i.req = u.req; u.i.again = u.again; save(); redraw(u.i);
+};
+// 次の操作（押す・打つ）で消す。届いたのボタンは、この後で新しい知らせを出す
+for (const ev of ['click', 'input']) document.addEventListener(ev, e => { if (!$('undo').contains(e.target)) hideUndo(); }, true);
 $('sms').onclick = () => { if ($('sms').hasAttribute('href')) remember(); };
 $('copy').onclick = async () => {
   const t = $('text');
