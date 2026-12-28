@@ -319,6 +319,8 @@ function el(tag, props, ...kids) {
 const defTag = i => ONE_GRPS.includes(i.grp) ? ONE : S.tags.includes(TAGS[0]) ? TAGS[0] : S.tags[0] || TAGS[0];
 const tagsFor = i => ONE_GRPS.includes(i.grp) ? [ONE, ...S.tags.filter(t => t !== ONE)] : S.tags;
 function pickChanged() { S.sent = false; save(); }
+// 米が札を外す・合数を空にするで選ばれなくなった時は、一言・特に！・前にも頼んだをその時に空にする（取り消す・parse() と同じ決め）
+const dropOff = i => { if (!isOn(i)) { i.hot = false; i.memo = ''; i.again = null; i.fresh = false; } };
 function makeRow(i) {
   const root = el('div', { className: 'row' + (isOn(i) ? ' on' : ''), id: 'row-' + i.id });
   const open = openId === i.id;
@@ -329,6 +331,7 @@ function makeRow(i) {
   } }, el('span', { className: 'name' }, i.name));
   if (isOn(i)) head.append(el('span', { className: 'tagon' }, pickLabel(i) + (i.hot ? '（特に！）' : '')));
   if (i.req) head.append(el('span', { className: 'prev' }, i.req.d + 'に頼んだ（' + i.req.tag + '）'));
+  if (i.unit && !isOn(i)) head.append(el('span', { className: 'hint' }, '押して' + i.unit + '数を入れます'));  // 本物の一言（hint）とは別
   if (i.hint) head.append(el('span', { className: 'hint' }, i.hint));
   head.setAttribute('aria-label', i.name + (isOn(i) ? '、' + pickLabel(i) + (open ? '。押すと縮めます' : '。押すと開きます') : i.unit ? (open ? '。押すと縮めます' : '。押すと' + i.unit + '数の欄を開きます') : '。押すと「' + defTag(i) + '」で入ります'));
   // 右側のボタン。「届いた」を押すと頼んだ印が消える（押さなくても他は全部使える）。
@@ -348,7 +351,7 @@ function makeRow(i) {
   root.append(side.length ? el('div', { className: 'top2' }, head, ...side) : head);
   if (open) {
     const chips = el('div', { className: 'chips', role: 'group', 'aria-label': i.name + 'の残りの様子' }, ...tagsFor(i).map(t =>
-      el('button', { type: 'button', 'aria-pressed': i.tag === t, onclick: () => { if (!isOn(i)) i.fresh = false; i.tag = i.unit && i.tag === t ? null : t; openId = i.id; pickChanged(); redraw(i); } }, t)));  // 米は札を押し直すと札だけ外れる（合数だけでも頼める）
+      el('button', { type: 'button', 'aria-pressed': i.tag === t, onclick: () => { if (!isOn(i)) i.fresh = false; i.tag = i.unit && i.tag === t ? null : t; dropOff(i); openId = i.id; pickChanged(); redraw(i); } }, t)));  // 米は札を押し直すと札だけ外れる（合数だけでも頼める）
     const ctl = el('div', { className: 'ctl' }, ...(i.unit ? [qtyField(i)] : []), chips);
     if (isOn(i)) {
       const memo = el('input', { autocomplete: 'off', maxLength: 40, value: i.memo, placeholder: '一言（例：〇〇のみ）', 'aria-label': i.name + 'の一言' });
@@ -375,7 +378,7 @@ function qtyField(i) {
     if (inp.value !== v) inp.value = v;
     const was = isOn(i);
     if (!was && parseInt(v, 10)) i.fresh = false;
-    i.qty = v; pickChanged();
+    i.qty = v; dropOff(i); pickChanged();
     if (was !== isOn(i)) { redraw(i); const n = $('qty-' + i.id); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
     else { const t = $('row-' + i.id).querySelector('.tagon'); if (t) t.textContent = pickLabel(i) + (i.hot ? '（特に！）' : ''); refresh(); }
   };
