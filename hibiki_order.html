@@ -386,11 +386,11 @@ function suggest() {
   const hit = S.items.filter(i => K(i.name).includes(q)).slice(0, 12);
   const kids = [];
   if (hit.length) kids.push(el('div', { className: 'sugg' }, ...hit.map(i => el('button', { type: 'button', onclick: () => {
-    $('find').value = ''; if (!isOn(i)) openId = i.id; build(); jump(i.id);
+    $('find').value = ''; if (!isOn(i)) { i.tag = defTag(i); i.fresh = false; S.sent = false; save(); } openId = i.id; build(); jump(i.id);  // 行を押した時と同じく、既定の札で入る（濃い行は開くだけ）
   } }, i.name + (isOn(i) ? '（' + i.tag + '）' : '')))));
   const n = clean($('find').value).trim();
   if (!S.items.some(i => N(i.name) === N(n))) kids.push(el('div', { className: 'newg' }, '「' + n + '」を足すまとまり：', el('div', { className: 'sugg' }, ...GRPS.map(([g, label]) =>
-    el('button', { type: 'button', onclick: () => { const a = item(g, n); S.items.push(a); openId = a.id; $('find').value = ''; save(); build(); jump(a.id); } }, label)))));
+    el('button', { type: 'button', onclick: () => { const a = item(g, n); a.tag = defTag(a); S.items.push(a); openId = a.id; S.sent = false; $('find').value = ''; save(); build(); jump(a.id); } }, label)))));
   box.replaceChildren(...kids);
 }
 $('find').oninput = suggest;
