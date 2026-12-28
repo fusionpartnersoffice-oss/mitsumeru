@@ -43,6 +43,9 @@ h2{font-size:17px;margin:0 4px 6px;}
 .name{flex:1 1 auto;min-width:0;}
 .tagon{color:var(--on);font-weight:700;}
 .prev{font-size:12px;color:var(--dim);white-space:nowrap;}
+.top2{display:flex;align-items:center;gap:6px;padding-right:8px;}
+.top2 .head{flex:1;}
+.got{flex:none;font-size:14px;color:var(--go);border-color:var(--go);}
 .hint{font-size:12px;color:var(--dim);flex-basis:100%;}
 .ctl{padding:0 12px 10px;display:grid;gap:8px;}
 .chips{display:flex;flex-wrap:wrap;gap:6px;}
@@ -135,7 +138,7 @@ let S, lastRaw = null, locked = false, openId = null, rows = [];
 
 // ── 文 ──
 const isOn = i => typeof i.tag === 'string' && i.tag !== '';
-const line = i => '・' + i.name + ' ' + i.tag + (i.hot ? '（特に！）' : '') + (i.memo ? '　' + i.memo : '');
+const line = i => '・' + i.name + ' ' + i.tag + (i.hot ? '（特に！）' : '') + (i.again ? '（' + i.again + 'にもお願いしています）' : '') + (i.memo ? '　' + i.memo : '');
 function makeText() {
   const out = [];
   if (S.to.trim()) out.push(S.to.trim());
@@ -155,15 +158,15 @@ const smsHref = text => 'sms:' + telNo() + '?body=' + encodeURIComponent(text).r
 
 // ── 保存 ──
 const newId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const item = (grp, name, hint = '') => ({ id: newId(), grp, name, hint, tag: null, hot: false, memo: '' });
+const item = (grp, name, hint = '') => ({ id: newId(), grp, name, hint, tag: null, hot: false, memo: '', req: null, again: null, fresh: false });
 const hintOf = n => (HINTS.find(h => N(h[0]) === N(n)) || [, ''])[1];
-const fresh = () => ({ v: 2, to: '', tel: '', tags: TAGS.slice(), last: {}, log: [], sent: false, items: GRPS.flatMap(([g]) => FIRST[g].map(n => item(g, n, hintOf(n)))) });
+const fresh = () => ({ v: 2, to: '', tel: '', tags: TAGS.slice(), log: [], sent: false, items: GRPS.flatMap(([g]) => FIRST[g].map(n => item(g, n, hintOf(n)))) });
 // 前の版の保存（v1）から写す。品物・宛名・番号・名前の直し・一言（hint）・足した品物を残す。数や残りなどは old に入れて消さずに持つ
 function fromV1(raw) {
   const o = JSON.parse(raw), str = v => typeof v === 'string' ? v : '';
   if (!o || o.v !== 1 || !Array.isArray(o.items)) throw new Error('形が違う');
   const src = o.items.filter(i => i && V1_GRP[i.cat] && str(i.name).trim());
-  const s = { v: 2, to: str(o.to).slice(0, 60), tel: str(o.tel).slice(0, 30), tags: TAGS.slice(), last: {}, log: [], sent: false, items: [], from: 'v1' };
+  const s = { v: 2, to: str(o.to).slice(0, 60), tel: str(o.tel).slice(0, 30), tags: TAGS.slice(), log: [], sent: false, items: [], from: 'v1' };
   const v1added = o.added >= 1 || src.some(i => str(i.id).startsWith('k691-')), v1desk = o.added >= 2 || src.some(i => str(i.id).startsWith('k706-'));
   for (const i of src) {
     let name = i.name;
@@ -188,17 +191,18 @@ function parse(raw) {
   const tag = v => typeof v === 'string' && v.trim() ? v.slice(0, 20) : null;
   const items = o.items.map(i => {
     if (!i || !GRPS.some(g => g[0] === i.grp) || !str(i.name).trim()) throw new Error('品物の形が違う');
-    const a = { id: str(i.id) || newId(), grp: i.grp, name: i.name.slice(0, 60), hint: str(i.hint), tag: tag(i.tag), hot: i.hot === true, memo: str(i.memo).slice(0, 40) };
+    const day = v => typeof v === 'string' && /^\d{1,2}\/\d{1,2}$/.test(v) ? v : null;
+    const req = i.req && day(i.req.d) && tag(i.req.tag) ? { d: i.req.d, tag: tag(i.req.tag) } : null;
+    const a = { id: str(i.id) || newId(), grp: i.grp, name: i.name.slice(0, 60), hint: str(i.hint), tag: tag(i.tag), hot: i.hot === true, memo: str(i.memo).slice(0, 40),
+      req, again: day(i.again), fresh: i.fresh === true };
     if (i.old && typeof i.old === 'object') a.old = i.old;
-    if (!a.tag) { a.hot = false; a.memo = ''; }
+    if (!a.tag) { a.hot = false; a.memo = ''; a.again = null; a.fresh = false; }
     return a;
   });
-  const last = {};
-  if (o.last && typeof o.last === 'object') for (const [id, v] of Object.entries(o.last)) if (v && tag(v.tag)) last[id] = { tag: tag(v.tag), hot: v.hot === true };
   const tags = Array.isArray(o.tags) ? [...new Set(o.tags.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim().slice(0, 20)))].slice(0, 20) : TAGS.slice();
   // 控え：文を出した日時と文の全部（新しい順・100件まで）
   const log = Array.isArray(o.log) ? o.log.filter(x => x && typeof x.at === 'string' && !isNaN(Date.parse(x.at)) && typeof x.text === 'string').map(x => ({ at: x.at, text: x.text.slice(0, 5000) })).slice(0, LOG_MAX) : [];
-  return { v: 2, to: str(o.to), tel: str(o.tel), tags, last, log, sent: o.sent === true, items, ...(o.from ? { from: str(o.from) } : {}) };
+  return { v: 2, to: str(o.to), tel: str(o.tel), tags, log, sent: o.sent === true, items, ...(o.from ? { from: str(o.from) } : {}) };
 }
 function warn(msg, label, act) {
   const w = $('warn'); w.replaceChildren(msg); w.hidden = !msg;
@@ -240,15 +244,16 @@ function sync() {
 addEventListener('storage', e => { if (e.key === KEY || e.key === null) sync(); });
 addEventListener('pageshow', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
-const clearPicks = () => { for (const i of S.items) { i.tag = null; i.hot = false; i.memo = ''; } openId = null; };
+const clearPicks = () => { for (const i of S.items) { i.tag = null; i.hot = false; i.memo = ''; i.again = null; i.fresh = false; } openId = null; };
 // 「送る」「写す」を押した時、押した行と札を「前回」として覚える
 function remember() {
   const on = S.items.filter(isOn);
   if (!on.length) return;
-  S.last = Object.fromEntries(on.map(i => [i.id, { tag: i.tag, hot: i.hot }])); S.sent = true;
-  const text = makeText(), at = new Date().toISOString();
+  const text = makeText(), at = new Date().toISOString(), now = new Date(at), d = (now.getMonth() + 1) + '/' + now.getDate();
+  for (const i of on) { i.req = { d, tag: i.tag }; i.fresh = true; }
+  S.sent = true;
   if (S.log[0] && S.log[0].text === text) S.log[0].at = at; else S.log = [{ at, text }, ...S.log].slice(0, LOG_MAX);
-  save(); drawLog();
+  save(); drawLog(); for (const i of on) redraw(i, true); refresh();
 }
 const when = iso => { const d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 async function copyText(t, said) {
@@ -275,26 +280,32 @@ const tagsFor = i => ONE_GRPS.includes(i.grp) ? [ONE, ...S.tags.filter(t => t !=
 function pickChanged() { S.sent = false; save(); }
 function makeRow(i) {
   const root = el('div', { className: 'row' + (isOn(i) ? ' on' : ''), id: 'row-' + i.id });
-  const prev = S.last[i.id];
   const head = el('button', { type: 'button', className: 'head', 'aria-expanded': openId === i.id || isOn(i), onclick: () => {
-    if (isOn(i)) { i.tag = null; i.hot = false; i.memo = ''; if (openId === i.id) openId = null; pickChanged(); }  // 押した行をもう一度押すと薄い行へ
+    if (isOn(i)) { i.tag = null; i.hot = false; i.memo = ''; i.again = null; i.fresh = false; if (openId === i.id) openId = null; pickChanged(); }  // 押した行をもう一度押すと薄い行へ
     else openId = openId === i.id ? null : i.id;
     redraw(i);
   } }, el('span', { className: 'name' }, i.name));
   if (isOn(i)) head.append(el('span', { className: 'tagon' }, i.tag + (i.hot ? '（特に！）' : '')));
-  if (prev) head.append(el('span', { className: 'prev' }, '前回：' + prev.tag + (prev.hot ? '（特に！）' : '')));
+  if (i.req) head.append(el('span', { className: 'prev' }, i.req.d + 'に頼んだ（' + i.req.tag + '）'));
   if (i.hint) head.append(el('span', { className: 'hint' }, i.hint));
   head.setAttribute('aria-label', i.name + (isOn(i) ? '、' + i.tag + '。押すと外します' : '。押すと残りの様子を選べます'));
-  root.append(head);
+  // 「届いた」を押すと頼んだ印が消える。押さなくても他は全部使える
+  root.append(i.req ? el('div', { className: 'top2' }, head, el('button', { type: 'button', className: 'got', 'aria-label': i.name + 'が届いた', onclick: () => {
+    i.req = null; i.again = null; save(); redraw(i);
+  } }, '届いた')) : head);
   if (openId === i.id || isOn(i)) {
     const chips = el('div', { className: 'chips', role: 'group', 'aria-label': i.name + 'の残りの様子' }, ...tagsFor(i).map(t =>
-      el('button', { type: 'button', 'aria-pressed': i.tag === t, onclick: () => { i.tag = t; openId = i.id; pickChanged(); redraw(i); } }, t)));
+      el('button', { type: 'button', 'aria-pressed': i.tag === t, onclick: () => { if (!isOn(i)) i.fresh = false; i.tag = t; openId = i.id; pickChanged(); redraw(i); } }, t)));
     const ctl = el('div', { className: 'ctl' }, chips);
     if (isOn(i)) {
       const memo = el('input', { autocomplete: 'off', maxLength: 40, value: i.memo, placeholder: '一言（例：〇〇のみ）', 'aria-label': i.name + 'の一言' });
       memo.oninput = () => { i.memo = clean(memo.value).trim(); pickChanged(); refresh(); };
       const hot = el('button', { type: 'button', className: 'hot', 'aria-pressed': i.hot, onclick: () => { i.hot = !i.hot; pickChanged(); redraw(i); } }, '特に！');
       ctl.append(el('div', { className: 'sub' }, memo, hot));
+      // 届いたを押していない物をもう一度頼む時だけ出す。初めは切。入の時だけ文に書く
+      if (i.req && (!i.fresh || i.again)) ctl.append(el('button', { type: 'button', className: 'hot', 'aria-pressed': !!i.again, onclick: () => {
+        i.again = i.again ? null : i.req.d; pickChanged(); redraw(i);
+      } }, '前にも頼んだと書く（' + (i.again || i.req.d) + '）'));
     }
     const edit = el('button', { type: 'button', className: 'note', onclick: () => { form.hidden = !form.hidden; } }, '品物の名前・まとまりを直す');
     const form = makeForm(i);
@@ -310,26 +321,26 @@ function makeForm(i) {
   const grp = el('select', { onchange: () => { i.grp = grp.value; save(); build(); jump(i.id); } }, ...GRPS.map(([g, t]) => el('option', { value: g, selected: i.grp === g }, t)));
   const del = el('button', { type: 'button', className: 'del', onclick: () => {
     if (!confirm('「' + i.name + '」を一覧から消しますか？')) return;
-    S.items = S.items.filter(x => x !== i); delete S.last[i.id]; openId = null; save(); build();
+    S.items = S.items.filter(x => x !== i); openId = null; save(); build();
   } }, 'この品物を消す');
   return el('div', { className: 'form', hidden: true }, el('label', {}, '品名', name), err, el('label', {}, 'まとまり', grp), del);
 }
 // 1行だけ作り直す（全部を作り直さない。押した所が動かない・固まるのを防ぐ）
-function redraw(i) {
+function redraw(i, quiet) {
   const r = rows.find(x => x.i === i);
-  if (!r) return build();
+  if (!r) return quiet ? undefined : build();
   for (const x of rows) {
     const want = x.i === i || x.open !== (openId === x.i.id);
     if (!want) continue;
     const n = makeRow(x.i); x.root.replaceWith(n); x.root = n; x.open = openId === x.i.id;
   }
-  refresh();
+  if (!quiet) refresh();
 }
 function jump(id) { const e = $('row-' + id); if (e) e.scrollIntoView({ block: 'center' }); }
-// 前回の物はまとまりの先頭に（並びは開いた時に決める。押している間は動かさない）
+// 頼んでまだ「届いた」を押していない物はまとまりの先頭に（並びは開いた時に決める。押している間は動かさない）
 function ordered(g) {
   const list = S.items.filter(i => i.grp === g);
-  return [...list.filter(i => S.last[i.id]), ...list.filter(i => !S.last[i.id])];
+  return [...list.filter(i => i.req), ...list.filter(i => !i.req)];
 }
 function build() {
   rows = [];
@@ -403,7 +414,7 @@ $('copy').onclick = async () => {
   catch (e) { t.focus(); t.setSelectionRange(0, t.value.length); $('said').textContent = '写せませんでした。文を選んだので、長押しして「コピー」を押してください'; }
 };
 $('next').onclick = () => {
-  if (!confirm('次の発注を始めますか？\n押した行（札・特に！・一言）を外します。品物・宛名・番号・前回の印は残ります。')) return;
+  if (!confirm('次の発注を始めますか？\n押した行（札・特に！・一言）を外します。品物・宛名・番号・頼んだ印・控えは残ります。')) return;
   clearPicks(); S.sent = false; save(); build(); scrollTo(0, 0);
 };
 load(true); build();
