@@ -21,43 +21,48 @@ input,textarea,select{font-size:16px;width:100%;min-height:44px;padding:8px 10px
 .top{background:var(--navy);color:#fff;padding:4px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
 .top h1{font-size:17px;}
 .top a{color:#c5d2df;font-size:14px;display:flex;align-items:center;min-height:44px;text-decoration:none;}
-nav{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:4px;padding:8px 12px;max-width:680px;margin:0 auto;}
-nav{overflow-x:auto;}
-nav button{flex:1 0 auto;padding:0 2px;font-size:14px;font-weight:700;white-space:nowrap;}
-.view{display:flex;align-items:center;gap:4px;max-width:680px;margin:8px auto 0;padding:0 12px;}
-.view button{flex:1;font-size:14px;}
-.view button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700;}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:4px;padding:8px 12px;max-width:680px;margin:0 auto;overflow-x:auto;}
+nav button{flex:1 0 auto;padding:0 8px;font-size:14px;font-weight:700;white-space:nowrap;}
 main{max-width:680px;margin:0 auto;padding:0 12px;}
 .safe{font-size:13px;color:var(--dim);margin:8px 0 0;}
 .warn{background:#fdecea;border:2px solid var(--bad);color:#7a1710;border-radius:8px;padding:10px 12px;margin:10px 0;font-weight:700;}
 .warn button{display:block;margin-top:8px;}
-section{margin:8px 0 24px;}
-h2{font-size:17px;margin-bottom:8px;}
-.fold{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:0 4px;font-size:17px;font-weight:700;text-align:left;}
-.fold::before{content:'\25BC';font-size:12px;color:var(--dim);}
-.fold[aria-expanded=false]::before{content:'\25B6';}
-.fold .cnt{margin-left:auto;font-size:13px;font-weight:400;color:var(--dim);white-space:nowrap;}
+section{margin:8px 0 20px;}
+h2{font-size:17px;margin:0 4px 6px;}
 .box{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;}
-.line{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;}
-.name{flex:1;min-width:0;font-weight:700;}
-.edit{font-size:14px;color:var(--dim);}
-.grp{display:flex;align-items:center;gap:4px;}
-.num{width:58px;text-align:center;padding:8px 2px;}
-.lab{font-size:13px;color:var(--dim);white-space:nowrap;}
-.food .line+.line{margin-top:4px;}
-.low[aria-pressed=true],.pick[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff;font-weight:700;}
+.find{margin:10px 0 4px;}
+.sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}
+.sugg button{font-size:15px;}
+.newg{margin-top:8px;font-size:14px;}
+.newg .sugg button{font-weight:700;}
+.row{background:var(--panel);border:1px solid var(--border);border-radius:10px;margin-bottom:6px;}
+.head{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;width:100%;min-height:48px;border:0;background:none;text-align:left;padding:6px 12px;}
+.row:not(.on) .head .name{color:#687482;font-weight:400;}
+.row.on{border-color:var(--on);border-width:2px;}
+.row.on .head .name{font-weight:700;}
+.name{flex:1 1 auto;min-width:0;}
+.tagon{color:var(--on);font-weight:700;}
+.prev{font-size:12px;color:var(--dim);white-space:nowrap;}
+.hint{font-size:12px;color:var(--dim);flex-basis:100%;}
+.ctl{padding:0 12px 10px;display:grid;gap:8px;}
+.chips{display:flex;flex-wrap:wrap;gap:6px;}
+.chips button{font-size:15px;padding:0 10px;}
+.chips button[aria-pressed=true],.hot[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#fff;font-weight:700;}
+.sub{display:flex;gap:6px;align-items:center;}
+.sub input{flex:1;}
+.sub button{flex:none;font-size:14px;}
 .note{font-size:13px;color:var(--dim);}
-.note.hand{color:var(--on);font-weight:700;}
 .err{font-size:13px;color:var(--bad);font-weight:700;}
-.small{font-size:14px;}
-.form{border-top:1px solid var(--border);margin-top:10px;padding-top:10px;display:grid;gap:8px;}
-.form .num{width:100%;text-align:left;padding:8px 10px;}
+.form{border-top:1px solid var(--border);padding-top:8px;display:grid;gap:8px;}
 .form label,.field{display:block;font-size:14px;}
 .del{color:var(--bad);justify-self:start;}
-.add{display:flex;gap:8px;}
-.add button{flex:none;}
 #text{display:block;resize:none;overflow:hidden;background:#f8fafb;line-height:1.7;}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;}
+details{margin:8px 0;}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:15px;font-weight:700;}
+.taglist{display:grid;gap:6px;margin:6px 0;}
+.taglist div{display:flex;align-items:center;gap:8px;}
+.taglist span{flex:1;}
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);border-top:1px solid var(--border);padding:10px 12px;}
 .bar a{display:flex;align-items:center;justify-content:center;max-width:656px;min-height:54px;margin:0 auto;background:var(--go);border-color:var(--go);color:#fff;font-weight:700;font-size:17px;text-decoration:none;}
 .bar a:not([href]){background:#dfe4e8;border-color:#dfe4e8;color:#52616f;cursor:default;}
@@ -65,11 +70,15 @@ h2{font-size:17px;margin-bottom:8px;}
 </head>
 <body>
 <div class="top"><h1>発注メモ</h1><a href="./hibiki_hub.html">← 響の一覧へ</a></div>
-<div id="view" class="view" role="group" aria-label="並び"></div>
 <nav id="nav" aria-label="見出しへ移る"></nav>
 <main>
   <div id="warn" class="warn" role="alert" hidden></div>
   <p class="safe">宛名と番号はこのスマホの中だけに残ります。利用者の名前は書かないでください。</p>
+  <div class="find">
+    <label class="field">品物を探す・足す<input id="find" autocomplete="off" maxlength="60" placeholder="品物の名前を打つ"></label>
+    <div id="sugg"></div>
+  </div>
+  <p class="note">頼む物の行を押して、残りの様子を選んでください。選んだ行だけが送る文に入ります。もう一度押すと外れます。</p>
   <div id="lists"></div>
   <section id="sec-send">
     <h2>送る文</h2>
@@ -81,73 +90,53 @@ h2{font-size:17px;margin-bottom:8px;}
     <p id="count" class="note"></p>
     <div class="acts"><button id="copy" type="button">文を写す</button><button id="next" type="button">次の発注を始める</button></div>
     <p id="said" class="note" role="status"></p>
+    <details id="tagedit"><summary>札（残りの様子の言葉）を直す</summary><div id="tagbox"></div></details>
   </section>
 </main>
-<div class="bar"><a id="sms" class="btn">ショートメールを開く</a></div>
+<div class="bar"><a id="sms" class="btn">ショートメールで送る</a></div>
 <script>
 'use strict';
-const KEY = 'hacchu_memo_v1', MAX = 9999;
-// 並びと名前は送る文のまとまりの順（board#691）。id は変えない（保存は今のまま読める）
-const CATS = [['food', '食べ物'], ['daily', '日用品'], ['diaper', 'おむつ'], ['paper', '書類']];
-// 初めの品物。[品名, 単位, 1つで何人分, 4日で何回, 食べる人（空＝全体の人数）, 一言]。食材の数は目安で、測った数ではない
+// 保存は新しい置き場（v2）。前の版の置き場（v1）は読むだけで、書き換えも消しもしない（board#690）
+const KEY = 'hacchu_memo_v2', OLD = 'hacchu_memo_v1';
+const GRPS = [['seas', '調味料'], ['food', '食材'], ['morn', '朝用'], ['daily', '日用品'], ['diaper', 'おむつ類'], ['other', 'その他'], ['paper', '書類']];
+const TAGS = ['のこりわずか', '残り半分', '残り一袋', '残りありません', '使い切ります'];
+const ONE = '残り1', ONE_GRPS = ['daily', 'diaper'];  // おむつ類と日用品は「残り1」を札の先頭に出す
+// 初めの一覧。並びはまとまりの中の並び。前の版の品物も、名前でここのまとまりへ振り分ける
 const FIRST = {
-  daily: [['手袋L', '箱'], ['トイレットペーパー', '袋'], ['洗濯洗剤', '箱'], ['キッチンハイター', '本'], ['食器洗剤', '本'], ['ボディソープ', '個'], ['リンスインシャンプー', '個']],
-  food: [['食パン（6枚切り）', '袋', 6, 4, 8], ['ヨーグルト（小）', '個', 1, 4], ['サラダ用カット野菜', '袋', 4, 4], ['米（5kg）', '袋', null, null, null, '目安：4日で1袋'], ['うどん', '玉', 1, 2], ['焼きそば', '玉', 1, 1], ['そうめん（300g）', '袋', 4, 1], ['レトルトカレー甘口', '袋', 1, 1], ['親子丼', '袋', 1, 1], ['中華丼', '袋', 1, 1], ['インスタント味噌汁', '食', 1, 4], ['豆腐', '丁', 4, 3], ['煮豆'], ['卵（10個）', 'パック', 10, 1]],
-  diaper: [['リハパン', '袋'], ['パット', '袋'], ['オムツ', '袋']],
-  paper: [['排泄チェック表', '枚']]
+  seas: ['しょうゆ', 'みりん風調味料', '料理酒', '塩', 'さとう', 'だし', 'ソース', 'みそ', 'サラダ油', 'バター'],
+  food: ['米（5kg）', 'うどん（冷凍）', '焼きそば', '中華麺', 'そうめん（300g）', 'レトルトカレー甘口', '親子丼', '中華丼', 'インスタント味噌汁', '豆腐', '煮豆', '卵（10個）',
+    '肉類', '魚肉ソーセージ', '玉ねぎ', 'じゃがいも', 'にんじん', 'キャベツ', '白菜', 'サラダ用カット野菜', '冷凍のオクラ', '冷凍のいんげん', '冷凍のブロッコリー', '冷凍惣菜', '油揚げ', 'とろみ剤', '栄養剤', '麦茶パック'],
+  morn: ['食パン（6枚切り）', 'ヨーグルト（小）'],
+  daily: ['手袋L', 'トイレットペーパー', '洗濯洗剤', 'キッチンハイター', '食器洗剤', 'ボディソープ', 'リンスインシャンプー', 'ゴミ袋'],
+  diaper: ['リハパン', '尿とりパッド（昼用）', '尿とりパッド（長時間用）', 'オムツ', 'フラット', 'おしりふき'],
+  other: ['流動食'],
+  paper: ['排泄チェック表', '健康日報']
 };
-// 足す品物（board#691）。[分類, 品名, 単位]。id の頭を PRE に決め、古い版で保存し直されて印が消えても「もう足した」と分かるようにする
-const PRE = 'k691-';
-const ADD = [['food', '肉類'], ['food', '魚肉ソーセージ'], ['food', '玉ねぎ'], ['food', 'じゃがいも'], ['food', 'にんじん'], ['food', 'キャベツ'], ['food', '白菜'], ['food', 'みそ'],
-  ['food', '中華麺'], ['food', '冷凍のオクラ'], ['food', '冷凍のいんげん'], ['food', 'しょうゆ'], ['food', 'みりん風調味料'], ['food', '料理酒'], ['food', '塩'], ['food', 'さとう'], ['food', 'だし'], ['food', 'ソース'],
-  ['diaper', '尿とりパッド（長時間用）', '袋'], ['diaper', 'フラット', '袋'], ['diaper', 'おしりふき', '袋'], ['diaper', '流動食', '箱']];
-// 置き場「フロア机」と、そこに置く3つ（board#706）。id の頭を PRE2 に決め、PRE と同じく古い版で保存し直されても「もう足した」と分かる
-const PRE2 = 'k706-';
-const DESK = [['food', 'とろみ剤'], ['food', '栄養剤'], ['food', '麦茶パック']];
-const RENAME = [['food', 'うどん', 'うどん（冷凍）'], ['diaper', 'パット', '尿とりパッド（昼用）']];
 const HINTS = [['玉ねぎ', '棚の下の段にもあります'], ['焼きそば', '棚にもあります']];
-// 置き場。[key, 見出し, 上のボタンの字]。食材は冷蔵庫か冷凍庫と棚、ほかの分類は1つずつ
-const PLACES = [['fridge', '冷蔵庫', '冷蔵庫'], ['shelf', '冷凍庫と棚', '冷凍・棚'], ['daily', 'トイレの奥・洗面所・保管室', 'トイレ奥'], ['diaper', 'おむつの置き場', 'おむつ'], ['paper', '書類', '書類'], ['desk', 'フロア机', 'フロア机']];
-const NONE = ['none', '置き場を決めていない物', '未定'];
-// 初めの置き場。並びは歩く順（食材以外の分類は、分類と同じ名前の置き場）
-const WALK = {
-  desk: ['とろみ剤', '栄養剤', '麦茶パック'],
-  fridge: ['ヨーグルト（小）', 'サラダ用カット野菜', '焼きそば', '中華麺', '食パン（6枚切り）', '豆腐', '煮豆', '卵（10個）', '肉類', '魚肉ソーセージ', '玉ねぎ', 'にんじん', 'キャベツ', '白菜', 'みそ'],
-  shelf: ['うどん（冷凍）', '冷凍のオクラ', '冷凍のいんげん', 'じゃがいも', '米（5kg）', 'そうめん（300g）', 'レトルトカレー甘口', '親子丼', '中華丼', 'インスタント味噌汁', 'しょうゆ', 'みりん風調味料', '料理酒', '塩', 'さとう', 'だし', 'ソース']
-};
-const PICKS = [['ok', 'ある'], ['low', '少ない'], ['none', '無い']];
-const N = t => t.normalize('NFKC').trim();  // 前後の空白と全角・半角の違いは同じと見る
-const placeOf = {};
-for (const [p, list] of Object.entries(WALK)) list.forEach((n, k) => { placeOf[N(n)] = [p, k]; });
+// 前の版の写し替え用（前の版の upgrade と同じ決め）
+const V1_ADD = ['肉類', '魚肉ソーセージ', '玉ねぎ', 'じゃがいも', 'にんじん', 'キャベツ', '白菜', 'みそ', '中華麺', '冷凍のオクラ', '冷凍のいんげん', 'しょうゆ', 'みりん風調味料', '料理酒', '塩', 'さとう', 'だし', 'ソース',
+  '尿とりパッド（長時間用）', 'フラット', 'おしりふき', '流動食'];
+const V1_DESK = ['とろみ剤', '栄養剤', '麦茶パック'];
+const V1_RENAME = [['food', 'うどん', 'うどん（冷凍）'], ['diaper', 'パット', '尿とりパッド（昼用）']];
+const NEW690 = ['サラダ油', '油揚げ', '冷凍のブロッコリー', '冷凍惣菜', 'バター', 'ゴミ袋', '健康日報'];
+const V1_GRP = { food: 'food', daily: 'daily', diaper: 'diaper', paper: 'paper' };
+const N = t => String(t).normalize('NFKC').trim();  // 前後の空白と全角・半角の違いは同じと見る
+const K = t => N(t).toLowerCase().replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));  // 探す時はカタカナとひらがなも同じと見る
+const grpOf = {}, rankOf = {};
+for (const [g, list] of Object.entries(FIRST)) list.forEach((n, k) => { grpOf[N(n)] = g; rankOf[N(n)] = k; });
 const $ = id => document.getElementById(id);
-let S, rows = [], heads = [], openId = null, lastRaw = null, locked = false;
-
-// ── 計算と文 ──
-const isFood = i => i.cat === 'food';
-const eaters = i => i.eat !== null ? i.eat : S.people;
-// 計算した数＝切り上げ（食べる人×4日の回数×日数÷4÷何人分）−残り。決められない時は null（数を作らない）
-function calc(i) {
-  if (i.left === null || !i.per || !i.times || eaters(i) === null || S.days === null) return null;
-  const a = eaters(i) * Math.round(i.times * 100) * S.days, b = 4 * Math.round(i.per * 100), rest = a % b;  // 小数は2けたまで。整数にしてから割る
-  return Math.max(0, (a - rest) / b + (rest ? 1 : 0) - i.left);
-}
-// 頼む数。食材の qty は手で直した数（空＝計算のまま）、ほかの分類の qty は初め1
-const want = i => i.qty === null && isFood(i) ? calc(i) : i.qty;
-// 選ぶ形（ある・少ない・無い）。どの分類でも使える（board#706）。「少ない」「無い」を選んだ物は、頼む数が空でも文に出す
-const isPick = i => i.mode === 'pick';
-const asked = i => i.pick === 'low' || i.pick === 'none';
-const inText = i => isPick(i) ? asked(i) : isFood(i) ? want(i) > 0 : i.low;
-const still = i => isPick(i) ? i.pick === null : isFood(i) && i.left === null;  // 「まだ」
-// 1行＝「・物の名前 ×数単位」。選ぶ形は後ろに（少ない）か（無い）。数が空なら「・名前（少ない）」
-const pickWord = i => '（' + PICKS.find(p => p[0] === i.pick)[1] + '）';
-const line = i => '・' + i.name + (isPick(i) ? (i.ask > 0 ? ' ×' + i.ask + i.unit : '') + pickWord(i) : want(i) > 0 ? ' ×' + want(i) + i.unit : '（少ない）');
 const clean = s => String(s).replace(/[\ud800-\udfff]/gu, '');  // 半分に切れた絵文字を除く（encodeURIComponent が止まるため）
+let S, lastRaw = null, locked = false, openId = null, rows = [];
+
+// ── 文 ──
+const isOn = i => typeof i.tag === 'string' && i.tag !== '';
+const line = i => '・' + i.name + ' ' + i.tag + (i.hot ? '（特に！）' : '') + (i.memo ? '　' + i.memo : '');
 function makeText() {
   const out = [];
   if (S.to.trim()) out.push(S.to.trim());
   out.push('発注をお願いします。');
-  for (const [c, label] of CATS) {
-    const list = S.items.filter(i => i.cat === c && inText(i));
+  for (const [g, label] of GRPS) {
+    const list = S.items.filter(i => i.grp === g && isOn(i));
     if (list.length) out.push('【' + label + '】', ...list.map(line));
   }
   return clean(out.join('\n'));
@@ -161,96 +150,96 @@ const smsHref = text => 'sms:' + telNo() + '?body=' + encodeURIComponent(text).r
 
 // ── 保存 ──
 const newId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const firstQty = cat => cat === 'food' ? null : 1;
-const item = (cat, name, unit = '', per = null, times = null, eat = null, hint = '') => ({ id: newId(), cat, name, unit, per, times, eat, hint, left: null, low: false, qty: firstQty(cat),
-  place: cat === 'food' ? undefined : cat, mode: 'pick', pick: null, ask: null });  // 食材の置き場は upgrade で品名から付ける（名前の変更の後）
-const fresh = () => upgrade({ v: 1, to: '', tel: '', people: 12, days: 4, items: CATS.flatMap(([c]) => FIRST[c].map(a => item(c, ...a))) });
-// 足す品物・名前の変更・一言を1回だけ付ける。置き場と数え方が無い品物には、初めの値を付ける（古い版で保存し直されて消えた時も）
-function upgrade(s) {
-  const find = (c, n) => s.items.find(i => i.cat === c && N(i.name) === N(n));
-  // board#706：選ぶ形へそろえるのと、フロア机の3つを足すのは1回だけ。印は added:2 と id の頭 PRE2（古い版は added を1に戻すため、両方を見る）
-  const once706 = !(s.added >= 2) && !s.items.some(i => i.id.startsWith(PRE2));
-  if (!(s.added >= 1) && !s.items.some(i => i.id.startsWith(PRE))) {
-    for (const [c, from, to] of RENAME) { const i = s.items.find(i => i.cat === c && i.name === from); if (i && !find(c, to)) i.name = to; }
-    ADD.forEach(([c, name, unit], k) => {
-      if (find(c, name)) return;  // 手で足した物と二重にしない
-      const a = item(c, name, unit), day = find('diaper', '尿とりパッド（昼用）');
-      a.id = PRE + k;
-      if (name === '尿とりパッド（長時間用）' && day) s.items.splice(s.items.indexOf(day) + 1, 0, a); else s.items.push(a);
-    });
-    for (const [name, hint] of HINTS) { const i = find('food', name); if (i && !i.hint) i.hint = hint; }
+const item = (grp, name, hint = '') => ({ id: newId(), grp, name, hint, tag: null, hot: false, memo: '' });
+const hintOf = n => (HINTS.find(h => N(h[0]) === N(n)) || [, ''])[1];
+const fresh = () => ({ v: 2, to: '', tel: '', tags: TAGS.slice(), last: {}, sent: false, items: GRPS.flatMap(([g]) => FIRST[g].map(n => item(g, n, hintOf(n)))) });
+// 前の版の保存（v1）から写す。品物・宛名・番号・名前の直し・一言（hint）・足した品物を残す。数や残りなどは old に入れて消さずに持つ
+function fromV1(raw) {
+  const o = JSON.parse(raw), str = v => typeof v === 'string' ? v : '';
+  if (!o || o.v !== 1 || !Array.isArray(o.items)) throw new Error('形が違う');
+  const src = o.items.filter(i => i && V1_GRP[i.cat] && str(i.name).trim());
+  const s = { v: 2, to: str(o.to).slice(0, 60), tel: str(o.tel).slice(0, 30), tags: TAGS.slice(), last: {}, sent: false, items: [], from: 'v1' };
+  const v1added = o.added >= 1 || src.some(i => str(i.id).startsWith('k691-')), v1desk = o.added >= 2 || src.some(i => str(i.id).startsWith('k706-'));
+  for (const i of src) {
+    let name = i.name;
+    if (!v1added) for (const [c, from, to] of V1_RENAME) if (i.cat === c && name === from && !src.some(x => x.cat === c && N(x.name) === N(to))) name = to;
+    const old = {};
+    for (const k of ['cat', 'unit', 'per', 'times', 'eat', 'left', 'low', 'qty', 'place', 'mode', 'pick', 'ask']) if (i[k] !== undefined) old[k] = i[k];
+    const a = item(grpOf[N(name)] || V1_GRP[i.cat], name, str(i.hint));
+    if (str(i.id)) a.id = str(i.id).slice(0, 40);
+    a.old = old; s.items.push(a);
   }
-  for (const i of s.items) {
-    const at = placeOf[N(i.name)];
-    if (i.place === undefined) i.place = isFood(i) ? (at ? at[0] : '') : i.cat;
-    // 古い版（added を1に戻す）は「フロア机」を知らず、置き場を空にして保存する。その時はフロア机へ戻す
-    if (!(s.added >= 2) && i.place === '' && at && at[0] === 'desk') i.place = 'desk';
-    if (i.pick === undefined) i.pick = null;
-    if (i.ask === undefined) i.ask = null;
-    // 数で数える物も、選ぶ形を初めの形にする（1回だけ）。残り・数・何人分などは消さずに残す（「直す」で数へ戻した時に使える）
-    // 食材以外で「少ない」を押していた物は「少ない」を選んだ形に写す。古い版で保存し直されて形が消えた物も選ぶ形にする
-    if (once706 ? i.mode !== 'pick' : i.mode === undefined) {
-      if (!isFood(i) && i.low) { i.pick = 'low'; i.ask = i.qty > 0 ? i.qty : null; }
-      // 今の文に出ている食材（頼む数が1以上）は、同じ数のまま「少ない」にする。文から外さない（board#706・設計）
-      if (once706 && isFood(i)) { const was = S; S = s; const n = want(i); S = was; if (n > 0) { i.pick = 'low'; i.ask = n; } }
-      i.mode = 'pick';
-    }
-  }
-  if (once706) DESK.forEach(([c, name], k) => {
-    if (s.items.some(i => N(i.name) === N(name))) return;  // 同じ名前の品物が、どの分類にでもあれば足さない
-    const a = item(c, name); a.id = PRE2 + k; a.place = 'desk'; s.items.push(a);
-  });
-  if (s.view !== 'cat') s.view = 'walk';
-  if (!Array.isArray(s.shut)) s.shut = [];
-  s.added = 2;
+  // 前の版でまだ足していなかった初めの品物と、今回の7品を足す（同じ名前があれば足さない。前の版で消した品物は戻さない）
+  const add = [...(v1added ? [] : V1_ADD), ...(v1desk ? [] : V1_DESK), ...NEW690];
+  for (const n of add) if (!s.items.some(i => N(i.name) === N(n))) s.items.push(item(grpOf[N(n)], n, hintOf(n)));
+  const at = i => rankOf[N(i.name)] !== undefined && grpOf[N(i.name)] === i.grp ? rankOf[N(i.name)] : 999;
+  s.items = s.items.map((i, k) => [i, k]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
+  if (new Set(s.items.map(i => i.id)).size !== s.items.length) s.items.forEach(i => { i.id = newId(); });
   return s;
 }
 function parse(raw) {
   const o = JSON.parse(raw), str = v => typeof v === 'string' ? v : '';
-  const num = (v, min = 0) => Number.isInteger(v) && v >= min && v <= MAX ? v : null;
-  const dec = v => typeof v === 'number' && v >= 0 && v <= MAX ? v : null;
-  if (!o || o.v !== 1 || !Array.isArray(o.items)) throw new Error('形が違う');
-  return upgrade({ v: 1, to: str(o.to), tel: str(o.tel), people: num(o.people, 1), days: num(o.days, 1), view: o.view, added: o.added,
-    shut: Array.isArray(o.shut) ? o.shut.filter(k => typeof k === 'string').slice(0, 20) : [], items: o.items.map(i => {
-    if (!i || !CATS.some(c => c[0] === i.cat) || !str(i.name)) throw new Error('品物の形が違う');
-    return { id: str(i.id) || newId(), cat: i.cat, name: i.name, unit: str(i.unit), per: dec(i.per), times: dec(i.times), eat: num(i.eat, 1), hint: str(i.hint), left: num(i.left), low: i.low === true, qty: num(i.qty),
-      place: [...PLACES.map(p => p[0]), ''].includes(i.place) ? i.place : undefined, mode: ['pick', 'count'].includes(i.mode) ? i.mode : undefined,
-      pick: PICKS.some(p => p[0] === i.pick) ? i.pick : null, ask: num(i.ask) };
-  }) });
+  if (!o || o.v !== 2 || !Array.isArray(o.items)) throw new Error('形が違う');
+  const tag = v => typeof v === 'string' && v.trim() ? v.slice(0, 20) : null;
+  const items = o.items.map(i => {
+    if (!i || !GRPS.some(g => g[0] === i.grp) || !str(i.name).trim()) throw new Error('品物の形が違う');
+    const a = { id: str(i.id) || newId(), grp: i.grp, name: i.name.slice(0, 60), hint: str(i.hint), tag: tag(i.tag), hot: i.hot === true, memo: str(i.memo).slice(0, 40) };
+    if (i.old && typeof i.old === 'object') a.old = i.old;
+    if (!a.tag) { a.hot = false; a.memo = ''; }
+    return a;
+  });
+  const last = {};
+  if (o.last && typeof o.last === 'object') for (const [id, v] of Object.entries(o.last)) if (v && tag(v.tag)) last[id] = { tag: tag(v.tag), hot: v.hot === true };
+  const tags = Array.isArray(o.tags) ? [...new Set(o.tags.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim().slice(0, 20)))].slice(0, 20) : TAGS.slice();
+  return { v: 2, to: str(o.to), tel: str(o.tel), tags, last, sent: o.sent === true, items, ...(o.from ? { from: str(o.from) } : {}) };
 }
 function warn(msg, label, act) {
   const w = $('warn'); w.replaceChildren(msg); w.hidden = !msg;
   if (label) w.append(el('button', { type: 'button', onclick: act }, label));
 }
-function load() {
-  let raw = null;
+// boot＝ページを開いた時。前回「送る」「写す」を押した後なら、押した行を薄い行に戻す（前回の印は残る）
+function load(boot) {
+  let raw = null, old = null;
   locked = false;
-  try { raw = localStorage.getItem(KEY); } catch (e) { S = fresh(); warn('このスマホに保存できない設定です。閉じると、打った物が消えます。'); return; }
+  try { raw = localStorage.getItem(KEY); old = raw === null ? localStorage.getItem(OLD) : null; }
+  catch (e) { S = fresh(); warn('このスマホに保存できない設定です。閉じると、打った物が消えます。'); return; }
   lastRaw = raw;
-  try { S = raw === null ? fresh() : parse(raw); warn(''); }
+  try { S = raw !== null ? parse(raw) : old !== null ? fromV1(old) : fresh(); warn(''); }
   catch (e) {
-    S = fresh(); locked = true;  // 読めない保存は、本人が決めるまで上書きしない
+    S = fresh();
+    if (raw === null) { warn('前の版の保存が読めなかったので、初めの一覧で始めます（前の版の保存は消していません）。'); return; }
+    locked = true;  // 読めない保存は、本人が決めるまで上書きしない
     warn('前に保存した物が読めません。今は保存を止めています。', '前の保存を消して、初めから使う', () => {
       if (!confirm('前に保存した物を消して、初めから使いますか？\n元に戻せません。')) return;
       locked = false; warn(''); save();
     });
+    return;
   }
+  if (boot && S.sent) { clearPicks(); S.sent = false; save(); }
+  else if (raw === null) save();
 }
 function save() {
   if (locked) return;
   const raw = JSON.stringify(S);
-  try { localStorage.setItem(KEY, raw); if (localStorage.getItem(KEY) !== raw) throw new Error(); lastRaw = raw; warn(''); }
+  try { localStorage.setItem(KEY, raw); if (localStorage.getItem(KEY) !== raw) throw new Error(); lastRaw = raw; if (!$('warn').querySelector('button')) warn(''); }
   catch (e) { warn('保存できませんでした。閉じると、今打った物が消えます。先に「文を写す」で文を残してください。'); lastRaw = undefined; }
 }
 // 同じページを2つ開いていた時に、古い方で上書きしない（保存に失敗している間は、画面の物を守る）
 function sync() {
   if (locked || lastRaw === undefined) return;
   let raw; try { raw = localStorage.getItem(KEY); } catch (e) { return; }
-  if (raw !== lastRaw) { load(); build(); }
+  if (raw !== lastRaw) { load(false); build(); }
 }
-addEventListener('storage', sync);
+addEventListener('storage', e => { if (e.key === KEY || e.key === null) sync(); });
 addEventListener('pageshow', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+const clearPicks = () => { for (const i of S.items) { i.tag = null; i.hot = false; i.memo = ''; } openId = null; };
+// 「送る」「写す」を押した時、押した行と札を「前回」として覚える
+function remember() {
+  const on = S.items.filter(isOn);
+  if (!on.length) return;
+  S.last = Object.fromEntries(on.map(i => [i.id, { tag: i.tag, hot: i.hot }])); S.sent = true; save();
+}
 
 // ── 画面 ──
 function el(tag, props, ...kids) {
@@ -258,179 +247,120 @@ function el(tag, props, ...kids) {
   for (const [k, v] of Object.entries(props || {})) k in e ? e[k] = v : e.setAttribute(k, v);
   e.append(...kids); return e;
 }
-// 数の欄。空＝null。受け付けない時は、前の数のまま知らせる。dec＝小数もよい（2けたまで）
-function numBox(label, get, set, min, dec) {
-  const box = el('input', { type: 'text', inputMode: dec ? 'decimal' : 'numeric', autocomplete: 'off', className: 'num', placeholder: '－', 'aria-label': label });
-  const err = el('p', { className: 'err', hidden: true });
-  box.oninput = () => {
-    const t = box.value.normalize('NFKC').trim(), n = Number(t), ok = t === '' || ((dec ? /^\d+(\.\d{1,2})?$/ : /^\d+$/).test(t) && n >= min && n <= MAX);
-    err.hidden = ok; err.textContent = ok ? '' : label + 'は、' + min + '〜' + MAX + 'の' + (dec ? '' : '整') + '数で入れてください。前の数のままです';
-    if (ok) { set(t === '' ? null : n); changed(box); }
-  };
-  box.onchange = () => refresh();
-  return { box, err, draw: skip => { if (box !== skip) { const v = get(); box.value = v === null ? '' : v; } } };
-}
-function textBox(label, get, set, max, must) {
-  const box = el('input', { autocomplete: 'off', maxLength: max, value: get() });
-  const err = el('p', { className: 'err', hidden: true }, '空にはできません。前の名前のままです');
-  box.oninput = () => { const v = clean(box.value).trim(); err.hidden = !!v || !must; if (v || !must) { set(v); changed(box); } };
-  box.onchange = () => { box.value = get(); };
-  return [el('label', {}, label, box), err];
-}
-// 直す の中の選ぶ欄。変えたら作り直す（行の形や置き場が変わるため）
-function choose(label, opts, get, set) {
-  const s = el('select', { onchange: () => { set(s.value); save(); toggle(openId); } }, ...opts.map(([v, t]) => el('option', { value: v, selected: get() === v }, t)));
-  return el('label', {}, label, s);
-}
-function makeForm(i, nums) {
-  const food = isFood(i);
-  const form = el('div', { className: 'form' }, ...textBox('品名', () => i.name, v => i.name = v, 60, true), ...textBox('単位（袋・箱・本など）', () => i.unit, v => i.unit = v, 12, false));
-  form.append(choose('置き場', [...PLACES.map(([k, t]) => [k, t]), ['', '決めていない']], () => i.place, v => i.place = v),
-    choose('数え方', [['pick', 'ある・少ない・無いで選ぶ'], ['count', '数で数える']], () => i.mode, v => i.mode = v));
-  if (food && !isPick(i)) {
-    for (const [k, t, min, dec, more, get, set] of [['people', '人数', 1, false, '（全部の品物で同じ）', () => S.people, v => S.people = v], ['days', '日数', 1, false, '（何日分）', () => S.days, v => S.days = v],
-      ['per', '1つで何人分', 0, true, '（1回）'], ['times', '4日で何回', 0, true, '出すか'], ['eat', '食べる人', 1, false, '（空なら全体の人数）']]) {
-      const n = numBox(t, get || (() => i[k]), set || (v => i[k] = v), min, dec);
-      nums.push(n); form.append(el('label', {}, t + more, n.box), n.err);
-    }
-    form.append(el('p', { className: 'note' }, '目安の数です。計算は、残りを数えた時に「頼む数」に入ります。'));
-  }
-  form.append(el('button', { type: 'button', className: 'del', onclick: () => {
-    if (!confirm('「' + i.name + '」を一覧から消しますか？')) return;
-    S.items = S.items.filter(x => x !== i); openId = null; save(); build();
-  } }, 'この品物を消す'));
-  return form;
-}
-// 選ぶ形の行：品名と直す、3つのボタンと頼む数
-function makePick(i) {
-  const name = el('span', { className: 'name' }), unit = el('span'), nums = [];
-  const ask = numBox('頼む数', () => i.ask, v => i.ask = v, 0);
-  const edit = el('button', { type: 'button', className: 'edit', onclick: () => toggle(openId === i.id ? null : i.id) }, openId === i.id ? '閉じる' : '直す');
-  const btns = PICKS.map(([k, t]) => el('button', { type: 'button', className: 'pick', onclick: () => { i.pick = i.pick === k ? null : k; changed(); } }, t));
-  const order = el('span', { className: 'grp' }, el('span', { className: 'lab' }, '頼む'), ask.box, unit);
-  const root = el('div', { className: 'box food' }, el('div', { className: 'line' }, name, edit), el('div', { className: 'line' }, el('span', { className: 'grp' }, ...btns), order));
-  if (i.hint) root.append(el('p', { className: 'note' }, i.hint));
-  root.append(ask.err);
-  if (openId === i.id) root.append(makeForm(i, nums));
-  return { id: i.id, root, draw(skip) {
-    name.textContent = i.name; unit.textContent = i.unit; ask.draw(skip);
-    ask.box.setAttribute('aria-label', i.name + 'の頼む数');
-    btns.forEach((b, k) => { b.setAttribute('aria-pressed', i.pick === PICKS[k][0]); b.setAttribute('aria-label', i.name + 'が' + PICKS[k][1]); });
-    order.hidden = !asked(i);
-    nums.forEach(n => n.draw(skip));
-  } };
-}
+const tagsFor = i => ONE_GRPS.includes(i.grp) ? [ONE, ...S.tags.filter(t => t !== ONE)] : S.tags;
+function pickChanged() { S.sent = false; save(); }
 function makeRow(i) {
-  if (isPick(i)) return makePick(i);
-  const food = isFood(i), name = el('span', { className: 'name' }), unit = el('span'), note = el('span', { className: 'note' });
-  const qty = numBox('頼む数', () => want(i), v => i.qty = v, 0);
-  const edit = el('button', { type: 'button', className: 'edit', onclick: () => toggle(openId === i.id ? null : i.id) }, openId === i.id ? '閉じる' : '直す');
-  const back = el('button', { type: 'button', className: 'small', onclick: () => { i.qty = null; qty.err.hidden = true; changed(); } }, '計算に戻す');
-  const order = el('span', { className: 'grp' }, el('span', { className: 'lab' }, '頼む'), qty.box, unit);
-  const foot = el('div', { className: 'line' }, note, back);
-  const root = el('div', { className: 'box' + (food ? ' food' : '') });
-  let left, low, undo, less, more;
-  const call = (e, t) => e.setAttribute('aria-label', i.name + t);  // 読み上げの名前。品名を変えたら付いてくる
-  if (food) {
-    left = numBox('残り', () => i.left, v => i.left = v, 0);
-    left.box.placeholder = 'まだ';
-    const step = d => () => { i.left = i.left === null ? (d > 0 ? 1 : 0) : Math.min(MAX, Math.max(0, i.left + d)); left.err.hidden = true; changed(); };
-    undo = el('button', { type: 'button', className: 'small', onclick: () => { i.left = null; left.err.hidden = true; changed(); } }, 'まだにする');
-    less = el('button', { type: 'button', onclick: step(-1) }, '−');
-    more = el('button', { type: 'button', onclick: step(1) }, '＋');
-    foot.append(undo);
-    root.append(el('div', { className: 'line' }, name, edit),
-      el('div', { className: 'line' }, el('span', { className: 'grp' }, el('span', { className: 'lab' }, '残り'),
-        less, left.box, more), order), left.err);
-    if (i.hint) root.append(el('p', { className: 'note' }, i.hint));
-  } else {
-    low = el('button', { type: 'button', className: 'low', onclick: () => { i.low = !i.low; if (i.low && !i.qty) i.qty = 1; qty.err.hidden = true; changed(); } }, '少ない');
-    root.append(el('div', { className: 'line' }, name, low, edit), el('div', { className: 'line' }, order));
-  }
-  root.append(qty.err, foot);
-  const nums = [];
-  if (openId === i.id) root.append(makeForm(i, nums));
-  return { id: i.id, root, draw(skip) {
-    name.textContent = i.name; unit.textContent = i.unit; qty.draw(skip);
-    call(qty.box, 'の頼む数');
-    const hand = food && i.qty !== null;
-    back.hidden = !hand;
-    note.className = hand ? 'note hand' : 'note';
-    if (food) {
-      left.draw(skip);
-      call(left.box, 'の残り'); call(less, 'の残りを1つ減らす'); call(more, 'の残りを1つ増やす'); call(undo, 'の残りを、まだ数えていないに戻す');
-      // 計算の案内は「直す」を開いた時だけ。数が出ずに文から外れる時は、閉じていても1行出す（board#706）
-      note.textContent = hand ? '手で直した' : i.left === null ? '残りはまだ数えていません'
-        : want(i) === null ? '数が出ないので、文に入りません（頼む数を入れるか、直すで' + (!i.per || !i.times ? '何人分と何回' : '人数と日数') + 'を入れてください）'
-        : openId !== i.id ? ''
-        : !i.per || !i.times ? '何人分と何回を入れると、次から計算します'
-        : eaters(i) === null || S.days === null ? '人数と日数を入れると、計算します'
-        : eaters(i) + '人×' + i.times + '回' + (S.days === 4 ? '' : '×' + S.days + '日÷4日') + '÷' + i.per + '人分−残り' + i.left;
-      undo.hidden = i.left === null;
-    } else {
-      low.setAttribute('aria-pressed', i.low); call(low, 'が少ない');
-      order.hidden = !i.low;
+  const root = el('div', { className: 'row' + (isOn(i) ? ' on' : ''), id: 'row-' + i.id });
+  const prev = S.last[i.id];
+  const head = el('button', { type: 'button', className: 'head', 'aria-expanded': openId === i.id || isOn(i), onclick: () => {
+    if (isOn(i)) { i.tag = null; i.hot = false; i.memo = ''; if (openId === i.id) openId = null; pickChanged(); }  // 押した行をもう一度押すと薄い行へ
+    else openId = openId === i.id ? null : i.id;
+    redraw(i);
+  } }, el('span', { className: 'name' }, i.name));
+  if (isOn(i)) head.append(el('span', { className: 'tagon' }, i.tag + (i.hot ? '（特に！）' : '')));
+  if (prev) head.append(el('span', { className: 'prev' }, '前回：' + prev.tag + (prev.hot ? '（特に！）' : '')));
+  if (i.hint) head.append(el('span', { className: 'hint' }, i.hint));
+  head.setAttribute('aria-label', i.name + (isOn(i) ? '、' + i.tag + '。押すと外します' : '。押すと残りの様子を選べます'));
+  root.append(head);
+  if (openId === i.id || isOn(i)) {
+    const chips = el('div', { className: 'chips', role: 'group', 'aria-label': i.name + 'の残りの様子' }, ...tagsFor(i).map(t =>
+      el('button', { type: 'button', 'aria-pressed': i.tag === t, onclick: () => { i.tag = t; openId = i.id; pickChanged(); redraw(i); } }, t)));
+    const ctl = el('div', { className: 'ctl' }, chips);
+    if (isOn(i)) {
+      const memo = el('input', { autocomplete: 'off', maxLength: 40, value: i.memo, placeholder: '一言（例：〇〇のみ）', 'aria-label': i.name + 'の一言' });
+      memo.oninput = () => { i.memo = clean(memo.value).trim(); pickChanged(); refresh(); };
+      const hot = el('button', { type: 'button', className: 'hot', 'aria-pressed': i.hot, onclick: () => { i.hot = !i.hot; pickChanged(); redraw(i); } }, '特に！');
+      ctl.append(el('div', { className: 'sub' }, memo, hot));
     }
-    foot.hidden = !note.textContent && back.hidden && (!food || undo.hidden);
-    nums.forEach(n => n.draw(skip));
-  } };
+    const edit = el('button', { type: 'button', className: 'note', onclick: () => { form.hidden = !form.hidden; } }, '品物の名前・まとまりを直す');
+    const form = makeForm(i);
+    ctl.append(el('div', {}, edit), form);
+    root.append(ctl);
+  }
+  return root;
 }
-// 直すを開いた品物が閉じた見出しの中へ移った時（置き場を変えた時など）は、先にその見出しを開く（board#691 QA）
-function toggle(id) { openId = id; build(); const r = rows.find(x => x.id === id); if (r) { r.sec.open(); r.root.scrollIntoView({ block: 'nearest' }); } }
-// 並び：歩く順（置き場ごと）か分類ごと。送る文の並びは、どちらでも分類ごとのまま
-const where = i => i.place || 'none';
-const CATOF = { fridge: 'food', shelf: 'food', desk: 'food', none: null };  // 歩く順の見出しで足した物の分類
-const rank = i => { const at = placeOf[N(i.name)]; return at && at[0] === i.place ? at[1] : 999; };
-function build() {
-  rows = []; heads = [];
-  const walk = S.view === 'walk';
-  const secs = walk ? [...PLACES, ...(S.items.some(i => where(i) === 'none') ? [NONE] : [])].map(([k, label, short]) => ({ k, label, short,
-      list: S.items.filter(i => where(i) === k).sort((a, b) => rank(a) - rank(b)), cat: k in CATOF ? CATOF[k] : k }))
-    : CATS.map(([c, label]) => ({ k: c, label, short: label, list: S.items.filter(i => i.cat === c), cat: c }));
-  $('view').replaceChildren(el('span', { className: 'lab' }, '並び'), ...[['walk', '歩く順'], ['cat', '分類']].map(([v, t]) =>
-    el('button', { type: 'button', 'aria-pressed': S.view === v, onclick: () => { if (S.view === v) return; S.view = v; openId = null; save(); build(); } }, t)));
-  $('lists').replaceChildren(...secs.map(sc => {
-    const c = sc.cat, label = sc.label, key = S.view + ':' + sc.k;
-    const cnt = el('span', { className: 'cnt' }), body = el('div', { hidden: S.shut.includes(key) });
-    const head = el('button', { type: 'button', className: 'fold', 'aria-expanded': !body.hidden, onclick: () => fold(!body.hidden) }, el('span', {}, label), cnt);
-    // 閉じる・開く。閉じたかどうかは端末に残す
-    const fold = shut => {
-      body.hidden = shut; head.setAttribute('aria-expanded', !shut);
-      S.shut = S.shut.filter(x => x !== key).concat(shut ? [key] : []); save();
-    };
-    sc.open = () => { if (body.hidden) fold(false); };
-    heads.push(() => { const n = sc.list.filter(still).length; cnt.textContent = sc.list.length + '品' + (n ? '・まだ' + n : ''); });
-    const sec = el('section', { id: 'sec-' + sc.k }, el('h2', {}, head), body);
-    for (const i of sc.list) { const r = makeRow(i); r.sec = sc; rows.push(r); body.append(r.root); }
-    if (!c) return sec;  // 置き場を決めていない物の所には、足す欄を出さない
-    const box = el('input', { autocomplete: 'off', maxLength: 60, placeholder: (walk ? '品物' : label) + 'を足す', 'aria-label': label + 'に足す品名' }), err = el('p', { className: 'err' });
-    const add = () => {
-      const n = clean(box.value).trim();
-      err.textContent = !n ? '品名を入れてください' : S.items.some(i => i.cat === c && i.name === n) ? '「' + n + '」はもうあります' : '';
-      if (err.textContent) return;
-      const a = item(c, n);  // 足した物は選ぶ形（board#706）
-      if (walk) a.place = sc.k; else if (c === 'food') a.place = '';  // 分類で足した食材は、置き場を決めていない
-      S.items.push(a); save(); build();
-    };
-    box.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) add(); };
-    body.append(el('div', { className: 'add' }, box, el('button', { type: 'button', onclick: add }, '足す')), err);
-    return sec;
-  }));
-  $('nav').replaceChildren(...secs.map(sc => el('button', { type: 'button', onclick: () => { sc.open(); $('sec-' + sc.k).scrollIntoView(); } }, sc.short)),
-    el('button', { type: 'button', onclick: () => $('sec-send').scrollIntoView() }, '送る文'));
-  $('to').value = S.to; $('tel').value = S.tel;
+function makeForm(i) {
+  const name = el('input', { autocomplete: 'off', maxLength: 60, value: i.name }), err = el('p', { className: 'err', hidden: true }, '空にはできません。前の名前のままです');
+  name.oninput = () => { const v = clean(name.value).trim(); err.hidden = !!v; if (v) { i.name = v; save(); refresh(); } };
+  name.onchange = () => { name.value = i.name; redraw(i); };
+  const grp = el('select', { onchange: () => { i.grp = grp.value; save(); build(); jump(i.id); } }, ...GRPS.map(([g, t]) => el('option', { value: g, selected: i.grp === g }, t)));
+  const del = el('button', { type: 'button', className: 'del', onclick: () => {
+    if (!confirm('「' + i.name + '」を一覧から消しますか？')) return;
+    S.items = S.items.filter(x => x !== i); delete S.last[i.id]; openId = null; save(); build();
+  } }, 'この品物を消す');
+  return el('div', { className: 'form', hidden: true }, el('label', {}, '品名', name), err, el('label', {}, 'まとまり', grp), del);
+}
+// 1行だけ作り直す（全部を作り直さない。押した所が動かない・固まるのを防ぐ）
+function redraw(i) {
+  const r = rows.find(x => x.i === i);
+  if (!r) return build();
+  for (const x of rows) {
+    const want = x.i === i || x.open !== (openId === x.i.id);
+    if (!want) continue;
+    const n = makeRow(x.i); x.root.replaceWith(n); x.root = n; x.open = openId === x.i.id;
+  }
   refresh();
 }
-function refresh(skip) {
-  rows.forEach(r => r.draw(skip)); heads.forEach(f => f());
-  const text = makeText(), n = S.items.filter(inText).length, t = $('text');
+function jump(id) { const e = $('row-' + id); if (e) e.scrollIntoView({ block: 'center' }); }
+// 前回の物はまとまりの先頭に（並びは開いた時に決める。押している間は動かさない）
+function ordered(g) {
+  const list = S.items.filter(i => i.grp === g);
+  return [...list.filter(i => S.last[i.id]), ...list.filter(i => !S.last[i.id])];
+}
+function build() {
+  rows = [];
+  $('lists').replaceChildren(...GRPS.map(([g, label]) => {
+    const sec = el('section', { id: 'sec-' + g }, el('h2', {}, label));
+    for (const i of ordered(g)) { const r = makeRow(i); rows.push({ i, root: r, open: openId === i.id }); sec.append(r); }
+    if (!ordered(g).length) sec.append(el('p', { className: 'note' }, 'まだ品物がありません。上の欄で足せます。'));
+    return sec;
+  }));
+  $('nav').replaceChildren(...GRPS.map(([g, label]) => el('button', { type: 'button', onclick: () => $('sec-' + g).scrollIntoView() }, label)),
+    el('button', { type: 'button', onclick: () => $('sec-send').scrollIntoView() }, '送る文'));
+  $('to').value = S.to; $('tel').value = S.tel;
+  drawTags(); suggest(); refresh();
+}
+// 上の欄：打つと品物の候補が出る。無ければ、まとまりを1回選んで足す
+function suggest() {
+  const q = K(clean($('find').value)), box = $('sugg');
+  if (!q) { box.replaceChildren(); return; }
+  const hit = S.items.filter(i => K(i.name).includes(q)).slice(0, 12);
+  const kids = [];
+  if (hit.length) kids.push(el('div', { className: 'sugg' }, ...hit.map(i => el('button', { type: 'button', onclick: () => {
+    $('find').value = ''; if (!isOn(i)) openId = i.id; build(); jump(i.id);
+  } }, i.name + (isOn(i) ? '（' + i.tag + '）' : '')))));
+  const n = clean($('find').value).trim();
+  if (!S.items.some(i => N(i.name) === N(n))) kids.push(el('div', { className: 'newg' }, '「' + n + '」を足すまとまり：', el('div', { className: 'sugg' }, ...GRPS.map(([g, label]) =>
+    el('button', { type: 'button', onclick: () => { const a = item(g, n); S.items.push(a); openId = a.id; $('find').value = ''; save(); build(); jump(a.id); } }, label)))));
+  box.replaceChildren(...kids);
+}
+$('find').oninput = suggest;
+// 札の足し引き（端末の中だけ）
+function drawTags() {
+  const box = $('tagbox'), inp = el('input', { autocomplete: 'off', maxLength: 20, placeholder: '足す言葉', 'aria-label': '足す札の言葉' }), err = el('p', { className: 'err' });
+  const add = () => {
+    const t = clean(inp.value).trim();
+    err.textContent = !t ? '言葉を入れてください' : S.tags.includes(t) || t === ONE ? '「' + t + '」はもうあります' : S.tags.length >= 20 ? '札は20までです' : '';
+    if (err.textContent) return;
+    S.tags.push(t); save(); build(); $('tagedit').open = true;
+  };
+  inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) add(); };
+  box.replaceChildren(el('p', { className: 'note' }, 'おむつ類と日用品には、いつも「' + ONE + '」が先頭に出ます。'),
+    el('div', { className: 'taglist' }, ...S.tags.map(t => el('div', {}, el('span', {}, t), el('button', { type: 'button', className: 'del', onclick: () => {
+      S.tags = S.tags.filter(x => x !== t); save(); build(); $('tagedit').open = true;
+    } }, '消す')))),
+    el('div', { className: 'sub' }, inp, el('button', { type: 'button', onclick: add }, '足す')), err,
+    el('button', { type: 'button', className: 'note', onclick: () => { if (!confirm('札を初めの5つに戻しますか？')) return; S.tags = TAGS.slice(); save(); build(); $('tagedit').open = true; } }, '初めの5つに戻す'));
+}
+function refresh() {
+  const text = makeText(), n = S.items.filter(isOn).length, t = $('text');
   if (t.value !== text) { t.value = text; $('said').textContent = ''; }
   t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px';
-  $('count').textContent = n ? n + '品・' + [...text].length + '字（改行も数えています）' : '頼む物は、まだありません';
+  $('count').textContent = n ? n + '品・' + [...text].length + '字（改行も数えています）' : '頼む物は、まだありません（上の行を押して選んでください）';
   $('copy').disabled = !n;
   if (n) $('sms').href = smsHref(text); else $('sms').removeAttribute('href');
   $('sms').setAttribute('aria-disabled', !n);
-  $('sms').textContent = n ? 'ショートメールを開く（' + n + '品）' : 'ショートメールを開く';
+  $('sms').textContent = n ? 'ショートメールで送る（' + n + '品）' : 'ショートメールで送る';
   fitBar();
 }
 // 下の帯の高さだけ、ページの下を空ける（最後の物が帯に隠れないように）
@@ -439,20 +369,20 @@ function fitBar() {
   document.body.style.paddingBottom = h; document.documentElement.style.scrollPaddingBottom = h;
 }
 addEventListener('resize', fitBar);
-function changed(skip) { save(); refresh(skip); }
 
-for (const k of ['to', 'tel']) $(k).oninput = e => { S[k] = clean(e.target.value); changed(); };
+for (const k of ['to', 'tel']) $(k).oninput = e => { S[k] = clean(e.target.value); save(); refresh(); };
+$('sms').onclick = () => { if ($('sms').hasAttribute('href')) remember(); };
 $('copy').onclick = async () => {
   const t = $('text');
+  remember();
   try { await navigator.clipboard.writeText(t.value); $('said').textContent = '写しました'; }
   catch (e) { t.focus(); t.setSelectionRange(0, t.value.length); $('said').textContent = '写せませんでした。文を選んだので、長押しして「コピー」を押してください'; }
 };
 $('next').onclick = () => {
-  if (!confirm('次の発注を始めますか？\n残り・少ない・選んだ「ある・少ない・無い」・手で直した数を消します。品物・単位・置き場・宛名・番号は残ります。')) return;
-  for (const i of S.items) { i.left = null; i.low = false; i.qty = firstQty(i.cat); i.pick = null; i.ask = null; }
-  openId = null; save(); build(); scrollTo(0, 0);
+  if (!confirm('次の発注を始めますか？\n押した行（札・特に！・一言）を外します。品物・宛名・番号・前回の印は残ります。')) return;
+  clearPicks(); S.sent = false; save(); build(); scrollTo(0, 0);
 };
-load(); build();
+load(true); build();
 </script>
 </body>
 </html>
