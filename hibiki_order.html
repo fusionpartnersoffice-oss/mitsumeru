@@ -316,12 +316,12 @@ function makeRow(i) {
   const side = [];
   if (i.req) side.push(el('button', { type: 'button', className: 'got', 'aria-label': i.name + 'が届いた', onclick: () => {
     const req = i.req, again = i.again;
-    i.req = null; i.again = null; save(); redraw(i);
+    i.req = null; i.again = null; save(); redraw(i); guardRow(i);
     showUndo(i, '「' + i.name + '」を届いたにしました', () => { i.req = req; i.again = again; save(); });
   } }, '届いた'));
   if (isOn(i)) side.push(el('button', { type: 'button', className: 'cancel', 'aria-label': i.name + 'の選択を取り消す', onclick: () => {
     const was = { tag: i.tag, hot: i.hot, memo: i.memo, again: i.again, fresh: i.fresh }, sent = S.sent, wasOpen = openId === i.id;
-    i.tag = null; i.hot = false; i.memo = ''; i.again = null; i.fresh = false; if (wasOpen) openId = null; pickChanged(); redraw(i);
+    i.tag = null; i.hot = false; i.memo = ''; i.again = null; i.fresh = false; if (wasOpen) openId = null; pickChanged(); redraw(i); guardRow(i);
     showUndo(i, '「' + i.name + '」の選択を取り消しました', () => { Object.assign(i, was); S.sent = sent; if (wasOpen) openId = i.id; save(); });
   } }, '取り消す'));
   root.append(side.length ? el('div', { className: 'top2' }, head, ...side) : head);
@@ -447,6 +447,15 @@ $('undobtn').onclick = () => {
   const u = undo; hideUndo(); if (!u || !S.items.includes(u.i)) return;
   u.back(); redraw(u.i);
 };
+// 2回押しの止め：「届いた」「取り消す」を押すとボタンが消えて、同じ所に別の物（届いた・行の見出し）が来る。
+// 押した後0.8秒は、その行の中を押しても何もしない（帯の［戻す］も消さない）。下の帯を消すより先に見る
+let tapGuard = null;
+function guardRow(i) { tapGuard = { id: i.id, until: Date.now() + 800 }; }
+document.addEventListener('click', e => {
+  if (!tapGuard || Date.now() > tapGuard.until) return;
+  const r = $('row-' + tapGuard.id);
+  if (r && r.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
 // 次の操作（押す・打つ）で消す。届いたのボタンは、この後で新しい知らせを出す
 for (const ev of ['click', 'input']) document.addEventListener(ev, e => { if (!$('undo').contains(e.target)) hideUndo(); }, true);
 $('sms').onclick = () => { if ($('sms').hasAttribute('href')) remember(); };
