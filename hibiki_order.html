@@ -416,8 +416,8 @@ function drawTags() {
     el('div', { className: 'taglist' }, ...S.tags.map(t => el('div', {}, el('span', {}, t), el('button', { type: 'button', className: 'del', onclick: () => {
       if (S.tags.length <= 1) { alert('札は1つ以上残してください'); return; }
       const before = S.tags.slice();
-      S.tags = S.tags.filter(x => x !== t); save(); build(); $('tagedit').open = true;
-      guardEl('tagbox');
+      keepTagbox(() => { S.tags = S.tags.filter(x => x !== t); save(); build(); $('tagedit').open = true; });
+      guardEl('*');  // 札の消すの後は、ページのどこを押しても止める（［戻す］の帯だけは効く）
       showUndo(null, '札「' + t + '」を消しました', () => { S.tags = before; save(); });  // 札を消しても、下の帯の［戻す］で元の並びに戻る
     } }, '消す')))),
     el('div', { className: 'sub' }, inp, el('button', { type: 'button', onclick: add }, '足す')), err,
@@ -449,14 +449,17 @@ function hideUndo() { if (!undo) return; undo = null; $('undo').hidden = true; f
 $('undobtn').onclick = () => {
   const u = undo; hideUndo(); tapGuard = null;  // 戻した後は、すぐにまた押せる
   if (!u || (u.i && !S.items.includes(u.i))) return;
-  u.back(); if (u.i) redraw(u.i); else { build(); $('tagedit').open = true; }  // 品物の無い戻す（札）は全部を描き直す
+  if (u.i) { u.back(); redraw(u.i); } else keepTagbox(() => { u.back(); build(); $('tagedit').open = true; });  // 品物の無い戻す（札）は全部を描き直す
 };
 // 2回押しの止め：「届いた」「取り消す」・札の「消す」を押すとボタンが消えて、同じ所に別の物（届いた・行の見出し・次の札の消す）が来る。
 // 押した後0.8秒は、その行（札の欄）の中を押しても何もしない（帯の［戻す］も消さない）。下の帯を消すより先に見る
 let tapGuard = null;
 function guardEl(id) { tapGuard = { id, until: Date.now() + 800 }; }
+// 札の欄を描き直す時は、札の欄の画面の上の位置を前と同じに保つ（指の下から逃げないように）
+function keepTagbox(f) { const y = $('tagbox').getBoundingClientRect().top; f(); scrollBy(0, $('tagbox').getBoundingClientRect().top - y); }
 document.addEventListener('click', e => {
   if (!tapGuard || Date.now() > tapGuard.until) return;
+  if (tapGuard.id === '*') { if (!$('undo').contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
   const r = $(tapGuard.id);
   if (r && r.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
