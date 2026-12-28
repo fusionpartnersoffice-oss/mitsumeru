@@ -447,7 +447,8 @@ let undo = null;
 function showUndo(i, text, back) { undo = { i, back }; $('undotext').textContent = text; $('undo').hidden = false; fitBar(); }
 function hideUndo() { if (!undo) return; undo = null; $('undo').hidden = true; fitBar(); }
 $('undobtn').onclick = () => {
-  const u = undo; hideUndo(); if (!u || (u.i && !S.items.includes(u.i))) return;
+  const u = undo; hideUndo(); tapGuard = null;  // 戻した後は、すぐにまた押せる
+  if (!u || (u.i && !S.items.includes(u.i))) return;
   u.back(); if (u.i) redraw(u.i); else { build(); $('tagedit').open = true; }  // 品物の無い戻す（札）は全部を描き直す
 };
 // 2回押しの止め：「届いた」「取り消す」・札の「消す」を押すとボタンが消えて、同じ所に別の物（届いた・行の見出し・次の札の消す）が来る。
