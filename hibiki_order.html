@@ -43,10 +43,10 @@ h2{font-size:17px;margin:0 4px 6px;}
 .name{flex:1 1 auto;min-width:0;}
 .tagon{color:var(--on);font-weight:700;}
 .prev{font-size:12px;color:var(--dim);white-space:nowrap;}
-.top2{display:flex;align-items:center;gap:6px;padding-right:8px;}
+.top2{display:flex;align-items:center;gap:16px;padding-right:8px;}
 .top2 .head{flex:1;}
 .got{flex:none;font-size:14px;color:var(--go);border-color:var(--go);}
-.off{justify-self:start;color:var(--bad);border:2px solid var(--bad);font-weight:700;}
+.cancel{flex:none;font-size:14px;color:var(--bad);border:2px solid var(--bad);font-weight:700;}
 .hint{font-size:12px;color:var(--dim);flex-basis:100%;}
 .ctl{padding:0 12px 10px;display:grid;gap:8px;}
 .chips{display:flex;flex-wrap:wrap;gap:6px;}
@@ -88,7 +88,7 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size
     <label class="field">品物を探す・足す<input id="find" autocomplete="off" maxlength="60" placeholder="品物の名前を打つ"></label>
     <div id="sugg"></div>
   </div>
-  <p class="note">頼む物の行を押すと「のこりわずか」（日用品・おむつ類は「残り1」）で送る文に入ります。違う時だけ札を押し替えてください。外す時は、開いた所の「外す」を押します。</p>
+  <p class="note">頼む物の行を押すと「のこりわずか」（日用品・おむつ類は「残り1」）で送る文に入ります。違う時だけ札を押し替えてください。間違えたら「取り消す」を押します。</p>
   <div id="lists"></div>
   <section id="sec-send">
     <h2>送る文</h2>
@@ -309,11 +309,21 @@ function makeRow(i) {
   if (i.req) head.append(el('span', { className: 'prev' }, i.req.d + 'に頼んだ（' + i.req.tag + '）'));
   if (i.hint) head.append(el('span', { className: 'hint' }, i.hint));
   head.setAttribute('aria-label', i.name + (isOn(i) ? '、' + i.tag + (open ? '。押すと縮めます' : '。押すと開きます') : '。押すと「' + defTag(i) + '」で入ります'));
-  // 「届いた」を押すと頼んだ印が消える。押さなくても他は全部使える
-  root.append(i.req ? el('div', { className: 'top2' }, head, el('button', { type: 'button', className: 'got', 'aria-label': i.name + 'が届いた', onclick: () => {
-    const was = { i, req: i.req, again: i.again };
-    i.req = null; i.again = null; save(); redraw(i); showUndo(was);
-  } }, '届いた')) : head);
+  // 右側のボタン。「届いた」を押すと頼んだ印が消える（押さなくても他は全部使える）。
+  // 「取り消す」は選んだ行にいつも出す（畳んでいても）。1回で薄い行に戻る。どちらも下の帯の［戻す］で戻せる
+  // 押し間違えないよう、2つの間は16px空け、「取り消す」をいつも右の端に置く
+  const side = [];
+  if (i.req) side.push(el('button', { type: 'button', className: 'got', 'aria-label': i.name + 'が届いた', onclick: () => {
+    const req = i.req, again = i.again;
+    i.req = null; i.again = null; save(); redraw(i);
+    showUndo(i, '「' + i.name + '」を届いたにしました', () => { i.req = req; i.again = again; save(); });
+  } }, '届いた'));
+  if (isOn(i)) side.push(el('button', { type: 'button', className: 'cancel', 'aria-label': i.name + 'の選択を取り消す', onclick: () => {
+    const was = { tag: i.tag, hot: i.hot, memo: i.memo, again: i.again, fresh: i.fresh }, sent = S.sent, wasOpen = openId === i.id;
+    i.tag = null; i.hot = false; i.memo = ''; i.again = null; i.fresh = false; if (wasOpen) openId = null; pickChanged(); redraw(i);
+    showUndo(i, '「' + i.name + '」の選択を取り消しました', () => { Object.assign(i, was); S.sent = sent; if (wasOpen) openId = i.id; save(); });
+  } }, '取り消す'));
+  root.append(side.length ? el('div', { className: 'top2' }, head, ...side) : head);
   if (open) {
     const chips = el('div', { className: 'chips', role: 'group', 'aria-label': i.name + 'の残りの様子' }, ...tagsFor(i).map(t =>
       el('button', { type: 'button', 'aria-pressed': i.tag === t, onclick: () => { if (!isOn(i)) i.fresh = false; i.tag = t; openId = i.id; pickChanged(); redraw(i); } }, t)));
@@ -327,9 +337,6 @@ function makeRow(i) {
       if (i.req && (!i.fresh || i.again)) ctl.append(el('button', { type: 'button', className: 'hot', 'aria-pressed': !!i.again, onclick: () => {
         i.again = i.again ? null : i.req.d; pickChanged(); redraw(i);
       } }, '前にも頼んだと書く（' + (i.again || i.req.d) + '）'));
-      ctl.append(el('button', { type: 'button', className: 'off', onclick: () => {
-        i.tag = null; i.hot = false; i.memo = ''; i.again = null; i.fresh = false; openId = null; pickChanged(); redraw(i);
-      } }, 'この行を外す（文に入れない）'));
     }
     const edit = el('button', { type: 'button', className: 'note', onclick: () => { form.hidden = !form.hidden; } }, '品物の名前・まとまりを直す');
     const form = makeForm(i);
@@ -431,13 +438,13 @@ function fitBar() {
 addEventListener('resize', fitBar);
 
 for (const k of ['to', 'tel']) $(k).oninput = e => { S[k] = clean(e.target.value); save(); refresh(); };
-// 「届いた」の取り消し。次の操作をするまで、下の帯に出す（押す回数は増やさない）
+// 「届いた」「取り消す」を戻す。次の操作をするまで、下の帯に出す（押す回数は増やさない）
 let undo = null;
-function showUndo(was) { undo = was; $('undotext').textContent = '「' + was.i.name + '」を届いたにしました'; $('undo').hidden = false; fitBar(); }
+function showUndo(i, text, back) { undo = { i, back }; $('undotext').textContent = text; $('undo').hidden = false; fitBar(); }
 function hideUndo() { if (!undo) return; undo = null; $('undo').hidden = true; fitBar(); }
 $('undobtn').onclick = () => {
   const u = undo; hideUndo(); if (!u || !S.items.includes(u.i)) return;
-  u.i.req = u.req; u.i.again = u.again; save(); redraw(u.i);
+  u.back(); redraw(u.i);
 };
 // 次の操作（押す・打つ）で消す。届いたのボタンは、この後で新しい知らせを出す
 for (const ev of ['click', 'input']) document.addEventListener(ev, e => { if (!$('undo').contains(e.target)) hideUndo(); }, true);
