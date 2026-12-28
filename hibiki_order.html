@@ -35,8 +35,8 @@ h2{font-size:17px;margin:0 4px 6px;}
 .sugg button{font-size:15px;}
 .newg{margin-top:8px;font-size:14px;}
 .newg .sugg button{font-weight:700;}
-.row{background:var(--panel);border:1px solid var(--border);border-radius:10px;margin-bottom:6px;}
-.head{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;width:100%;min-height:48px;border:0;background:none;text-align:left;padding:6px 12px;}
+.row{background:var(--panel);border:1px solid var(--border);border-radius:10px;margin-bottom:4px;}
+.head{display:flex;align-items:center;flex-wrap:wrap;gap:0 10px;width:100%;min-height:44px;border:0;background:none;text-align:left;padding:2px 12px;line-height:1.4;}
 .row:not(.on) .head .name{color:#687482;font-weight:400;}
 .row.on{border-color:var(--on);border-width:2px;}
 .row.on .head .name{font-weight:700;}
@@ -46,6 +46,7 @@ h2{font-size:17px;margin:0 4px 6px;}
 .top2{display:flex;align-items:center;gap:6px;padding-right:8px;}
 .top2 .head{flex:1;}
 .got{flex:none;font-size:14px;color:var(--go);border-color:var(--go);}
+.off{justify-self:start;color:var(--bad);border:2px solid var(--bad);font-weight:700;}
 .hint{font-size:12px;color:var(--dim);flex-basis:100%;}
 .ctl{padding:0 12px 10px;display:grid;gap:8px;}
 .chips{display:flex;flex-wrap:wrap;gap:6px;}
@@ -84,7 +85,7 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size
     <label class="field">品物を探す・足す<input id="find" autocomplete="off" maxlength="60" placeholder="品物の名前を打つ"></label>
     <div id="sugg"></div>
   </div>
-  <p class="note">頼む物の行を押して、残りの様子を選んでください。選んだ行だけが送る文に入ります。もう一度押すと外れます。</p>
+  <p class="note">頼む物の行を押すと「のこりわずか」（日用品・おむつ類は「残り1」）で送る文に入ります。違う時だけ札を押し替えてください。外す時は、開いた所の「外す」を押します。</p>
   <div id="lists"></div>
   <section id="sec-send">
     <h2>送る文</h2>
@@ -129,11 +130,21 @@ const NEW690 = ['サラダ油', '油揚げ', '冷凍のブロッコリー', '冷
 const V1_GRP = { food: 'food', daily: 'daily', diaper: 'diaper', paper: 'paper' };
 const N = t => String(t).normalize('NFKC').trim();  // 前後の空白と全角・半角の違いは同じと見る
 const K = t => N(t).toLowerCase().replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));  // 探す時はカタカナとひらがなも同じと見る
-const grpOf = {}, rankOf = {};
-for (const [g, list] of Object.entries(FIRST)) list.forEach((n, k) => { grpOf[N(n)] = g; rankOf[N(n)] = k; });
+// 初めの置き場を替える品物（board#690 設計の直し）。ここに1行足す・消すだけで、初めの一覧と前の版からの写しの置き場が替わる
+const REGROUP = {
+  'バター': 'morn',
+  'とろみ剤': 'other',
+  'サラダ用カット野菜': 'morn',
+};
+const ALL = Object.values(FIRST).flat(), grpOf = {}, rankOf = {};
+for (const [g, list] of Object.entries(FIRST)) list.forEach(n => { grpOf[N(n)] = g; });
+for (const [n, g] of Object.entries(REGROUP)) grpOf[N(n)] = g;
+ALL.forEach((n, k) => { rankOf[N(n)] = k; });
 const $ = id => document.getElementById(id);
 const clean = s => String(s).replace(/[\ud800-\udfff]/gu, '');  // 半分に切れた絵文字を除く（encodeURIComponent が止まるため）
 const LOG_MAX = 100;
+// 置き場の決めの版。gm＝本人が「まとまりを直す」で替えた品物（この版から付ける）
+const LAYOUT = 2;
 let S, lastRaw = null, locked = false, openId = null, rows = [];
 
 // ── 文 ──
@@ -160,13 +171,13 @@ const smsHref = text => 'sms:' + telNo() + '?body=' + encodeURIComponent(text).r
 const newId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const item = (grp, name, hint = '') => ({ id: newId(), grp, name, hint, tag: null, hot: false, memo: '', req: null, again: null, fresh: false });
 const hintOf = n => (HINTS.find(h => N(h[0]) === N(n)) || [, ''])[1];
-const fresh = () => ({ v: 2, to: '', tel: '', tags: TAGS.slice(), log: [], sent: false, items: GRPS.flatMap(([g]) => FIRST[g].map(n => item(g, n, hintOf(n)))) });
+const fresh = () => ({ v: 2, to: '', tel: '', tags: TAGS.slice(), log: [], sent: false, items: GRPS.flatMap(([g]) => ALL.filter(n => grpOf[N(n)] === g).map(n => item(g, n, hintOf(n)))), layout: LAYOUT });
 // 前の版の保存（v1）から写す。品物・宛名・番号・名前の直し・一言（hint）・足した品物を残す。数や残りなどは old に入れて消さずに持つ
 function fromV1(raw) {
   const o = JSON.parse(raw), str = v => typeof v === 'string' ? v : '';
   if (!o || o.v !== 1 || !Array.isArray(o.items)) throw new Error('形が違う');
   const src = o.items.filter(i => i && V1_GRP[i.cat] && str(i.name).trim());
-  const s = { v: 2, to: str(o.to).slice(0, 60), tel: str(o.tel).slice(0, 30), tags: TAGS.slice(), log: [], sent: false, items: [], from: 'v1' };
+  const s = { v: 2, to: str(o.to).slice(0, 60), tel: str(o.tel).slice(0, 30), tags: TAGS.slice(), log: [], sent: false, items: [], from: 'v1', layout: LAYOUT };
   const v1added = o.added >= 1 || src.some(i => str(i.id).startsWith('k691-')), v1desk = o.added >= 2 || src.some(i => str(i.id).startsWith('k706-'));
   for (const i of src) {
     let name = i.name;
@@ -194,7 +205,7 @@ function parse(raw) {
     const day = v => typeof v === 'string' && /^\d{1,2}\/\d{1,2}$/.test(v) ? v : null;
     const req = i.req && day(i.req.d) && tag(i.req.tag) ? { d: i.req.d, tag: tag(i.req.tag) } : null;
     const a = { id: str(i.id) || newId(), grp: i.grp, name: i.name.slice(0, 60), hint: str(i.hint), tag: tag(i.tag), hot: i.hot === true, memo: str(i.memo).slice(0, 40),
-      req, again: day(i.again), fresh: i.fresh === true };
+      req, again: day(i.again), fresh: i.fresh === true, gm: i.gm === true };
     if (i.old && typeof i.old === 'object') a.old = i.old;
     if (!a.tag) { a.hot = false; a.memo = ''; a.again = null; a.fresh = false; }
     return a;
@@ -202,7 +213,8 @@ function parse(raw) {
   const tags = Array.isArray(o.tags) ? [...new Set(o.tags.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim().slice(0, 20)))].slice(0, 20) : TAGS.slice();
   // 控え：文を出した日時と文の全部（新しい順・100件まで）
   const log = Array.isArray(o.log) ? o.log.filter(x => x && typeof x.at === 'string' && !isNaN(Date.parse(x.at)) && typeof x.text === 'string').map(x => ({ at: x.at, text: x.text.slice(0, 5000) })).slice(0, LOG_MAX) : [];
-  return { v: 2, to: str(o.to), tel: str(o.tel), tags, log, sent: o.sent === true, items, ...(o.from ? { from: str(o.from) } : {}) };
+  // layout が LAYOUT より古い v2 の保存は、本人がまとまりを替えたかが記録に無いので、置き場は動かさない（印だけ今の版にする）
+  return { v: 2, layout: LAYOUT, to: str(o.to), tel: str(o.tel), tags, log, sent: o.sent === true, items, ...(o.from ? { from: str(o.from) } : {}) };
 }
 function warn(msg, label, act) {
   const w = $('warn'); w.replaceChildren(msg); w.hidden = !msg;
@@ -276,24 +288,27 @@ function el(tag, props, ...kids) {
   for (const [k, v] of Object.entries(props || {})) k in e ? e[k] = v : e.setAttribute(k, v);
   e.append(...kids); return e;
 }
+// 1回押しで入る札。日用品・おむつ類は「残り1」、ほかは「のこりわずか」（札から消した時は札の並びの先頭）
+const defTag = i => ONE_GRPS.includes(i.grp) ? ONE : S.tags.includes(TAGS[0]) ? TAGS[0] : S.tags[0] || TAGS[0];
 const tagsFor = i => ONE_GRPS.includes(i.grp) ? [ONE, ...S.tags.filter(t => t !== ONE)] : S.tags;
 function pickChanged() { S.sent = false; save(); }
 function makeRow(i) {
   const root = el('div', { className: 'row' + (isOn(i) ? ' on' : ''), id: 'row-' + i.id });
-  const head = el('button', { type: 'button', className: 'head', 'aria-expanded': openId === i.id || isOn(i), onclick: () => {
-    if (isOn(i)) { i.tag = null; i.hot = false; i.memo = ''; i.again = null; i.fresh = false; if (openId === i.id) openId = null; pickChanged(); }  // 押した行をもう一度押すと薄い行へ
-    else openId = openId === i.id ? null : i.id;
+  const open = openId === i.id;
+  const head = el('button', { type: 'button', className: 'head', 'aria-expanded': open, onclick: () => {
+    if (!isOn(i)) { i.tag = defTag(i); i.fresh = false; openId = i.id; pickChanged(); }  // 薄い行は1回押すと既定の札で入る
+    else openId = open ? null : i.id;  // 濃い行は開く・縮むだけ（外すのは「外す」ボタン）
     redraw(i);
   } }, el('span', { className: 'name' }, i.name));
   if (isOn(i)) head.append(el('span', { className: 'tagon' }, i.tag + (i.hot ? '（特に！）' : '')));
   if (i.req) head.append(el('span', { className: 'prev' }, i.req.d + 'に頼んだ（' + i.req.tag + '）'));
   if (i.hint) head.append(el('span', { className: 'hint' }, i.hint));
-  head.setAttribute('aria-label', i.name + (isOn(i) ? '、' + i.tag + '。押すと外します' : '。押すと残りの様子を選べます'));
+  head.setAttribute('aria-label', i.name + (isOn(i) ? '、' + i.tag + (open ? '。押すと縮めます' : '。押すと開きます') : '。押すと「' + defTag(i) + '」で入ります'));
   // 「届いた」を押すと頼んだ印が消える。押さなくても他は全部使える
   root.append(i.req ? el('div', { className: 'top2' }, head, el('button', { type: 'button', className: 'got', 'aria-label': i.name + 'が届いた', onclick: () => {
     i.req = null; i.again = null; save(); redraw(i);
   } }, '届いた')) : head);
-  if (openId === i.id || isOn(i)) {
+  if (open) {
     const chips = el('div', { className: 'chips', role: 'group', 'aria-label': i.name + 'の残りの様子' }, ...tagsFor(i).map(t =>
       el('button', { type: 'button', 'aria-pressed': i.tag === t, onclick: () => { if (!isOn(i)) i.fresh = false; i.tag = t; openId = i.id; pickChanged(); redraw(i); } }, t)));
     const ctl = el('div', { className: 'ctl' }, chips);
@@ -306,6 +321,9 @@ function makeRow(i) {
       if (i.req && (!i.fresh || i.again)) ctl.append(el('button', { type: 'button', className: 'hot', 'aria-pressed': !!i.again, onclick: () => {
         i.again = i.again ? null : i.req.d; pickChanged(); redraw(i);
       } }, '前にも頼んだと書く（' + (i.again || i.req.d) + '）'));
+      ctl.append(el('button', { type: 'button', className: 'off', onclick: () => {
+        i.tag = null; i.hot = false; i.memo = ''; i.again = null; i.fresh = false; openId = null; pickChanged(); redraw(i);
+      } }, 'この行を外す（文に入れない）'));
     }
     const edit = el('button', { type: 'button', className: 'note', onclick: () => { form.hidden = !form.hidden; } }, '品物の名前・まとまりを直す');
     const form = makeForm(i);
@@ -318,7 +336,7 @@ function makeForm(i) {
   const name = el('input', { autocomplete: 'off', maxLength: 60, value: i.name }), err = el('p', { className: 'err', hidden: true }, '空にはできません。前の名前のままです');
   name.oninput = () => { const v = clean(name.value).trim(); err.hidden = !!v; if (v) { i.name = v; save(); refresh(); } };
   name.onchange = () => { name.value = i.name; redraw(i); };
-  const grp = el('select', { onchange: () => { i.grp = grp.value; save(); build(); jump(i.id); } }, ...GRPS.map(([g, t]) => el('option', { value: g, selected: i.grp === g }, t)));
+  const grp = el('select', { onchange: () => { i.grp = grp.value; i.gm = true; save(); build(); jump(i.id); } }, ...GRPS.map(([g, t]) => el('option', { value: g, selected: i.grp === g }, t)));
   const del = el('button', { type: 'button', className: 'del', onclick: () => {
     if (!confirm('「' + i.name + '」を一覧から消しますか？')) return;
     S.items = S.items.filter(x => x !== i); openId = null; save(); build();
@@ -382,6 +400,7 @@ function drawTags() {
   inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) add(); };
   box.replaceChildren(el('p', { className: 'note' }, 'おむつ類と日用品には、いつも「' + ONE + '」が先頭に出ます。'),
     el('div', { className: 'taglist' }, ...S.tags.map(t => el('div', {}, el('span', {}, t), el('button', { type: 'button', className: 'del', onclick: () => {
+      if (S.tags.length <= 1) { alert('札は1つ以上残してください'); return; }
       S.tags = S.tags.filter(x => x !== t); save(); build(); $('tagedit').open = true;
     } }, '消す')))),
     el('div', { className: 'sub' }, inp, el('button', { type: 'button', onclick: add }, '足す')), err,
