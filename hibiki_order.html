@@ -262,9 +262,11 @@ function remember() {
   const on = S.items.filter(isOn);
   if (!on.length) return;
   const text = makeText(), at = new Date().toISOString(), now = new Date(at), d = (now.getMonth() + 1) + '/' + now.getDate();
+  // 1件にまとめるのは、出した後に何も直さず続けて押した時（送る→写す）だけ。開き直した後や行を直した後は、同じ文でも別の控えにする（board#690 QAの戻し）
+  const again = S.sent && S.log[0] && S.log[0].text === text;
   for (const i of on) { i.req = { d, tag: i.tag }; i.fresh = true; }
   S.sent = true;
-  if (S.log[0] && S.log[0].text === text) S.log[0].at = at; else S.log = [{ at, text }, ...S.log].slice(0, LOG_MAX);
+  if (again) S.log[0].at = at; else S.log = [{ at, text }, ...S.log].slice(0, LOG_MAX);
   save(); drawLog(); for (const i of on) redraw(i, true); refresh();
 }
 const when = iso => { const d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
