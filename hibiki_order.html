@@ -121,17 +121,19 @@ const FIRST = {
   morn: ['食パン（6枚切り）', 'ヨーグルト（小）'],
   daily: ['手袋L', 'トイレットペーパー', '洗濯洗剤', 'キッチンハイター', '食器洗剤', 'ボディソープ', 'リンスインシャンプー', 'ゴミ袋'],
   diaper: ['リハパン', '尿とりパッド（昼用）', '尿とりパッド（長時間用）', 'オムツ', 'フラット', 'おしりふき'],
-  other: ['流動食'],
+  other: [],  // 流動食は外した（board#690・柴山さん 12/28「必要ないです」）。とろみ剤が REGROUP で入る
   paper: ['排泄チェック表', '健康日報']
 };
 const HINTS = [['玉ねぎ', '棚の下の段にもあります'], ['焼きそば麺', '棚にもあります']];
 // 前の版の写し替え用（前の版の upgrade と同じ決め）
 const V1_ADD = ['肉類', '魚肉ソーセージ', '玉ねぎ', 'じゃがいも', 'にんじん', 'キャベツ', '白菜', 'みそ', '中華麺', '冷凍のオクラ', '冷凍のいんげん', 'しょうゆ', 'みりん風調味料', '料理酒', '塩', 'さとう', 'だし', 'ソース',
-  '尿とりパッド（長時間用）', 'フラット', 'おしりふき', '流動食'];
+  '尿とりパッド（長時間用）', 'フラット', 'おしりふき'];
 const V1_DESK = ['とろみ剤', '栄養剤', '麦茶パック'];
 const V1_RENAME = [['food', 'うどん', 'うどん麺'], ['diaper', 'パット', '尿とりパッド（昼用）']];
 // 名前の写し替え（board#690・柴山さん 12/28）。保存に rn:1 を付けて1回だけ行う。古い名前のままの品物だけを替える（本人が直した名前・同じ新しい名前が既にある時は触らない）
 const RENAME690 = [['米（5kg）', '米'], ['うどん（冷凍）', 'うどん麺'], ['焼きそば', '焼きそば麺']];
+// 同じ1回だけの直しで外す品物（札・頼んだ印があっても）。その後に本人が足した物は消さない
+const DROP690 = ['流動食'];
 // 数で頼む品物（数え方を変えるのは米だけ）。合数は毎回空から始める
 const UNIT = { '米': '合' };
 const NEW690 = ['サラダ油', '油揚げ', '冷凍のブロッコリー', '冷凍惣菜', 'バター', 'ゴミ袋', '健康日報'];
@@ -182,11 +184,12 @@ const smsHref = text => 'sms:' + telNo() + '?body=' + encodeURIComponent(text).r
 // ── 保存 ──
 const newId = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const item = (grp, name, hint = '') => ({ id: newId(), grp, name, hint, tag: null, hot: false, memo: '', req: null, again: null, fresh: false, ...(UNIT[N(name)] ? { unit: UNIT[N(name)], qty: '' } : {}) });
-function renameOld(items) {
+function fix690(items) {
   for (const [from, to] of RENAME690) {
     if (items.some(i => N(i.name) === N(to))) continue;  // 同じ新しい名前が既にある時は、両方そのまま
     for (const i of items) if (N(i.name) === N(from)) { i.name = to; if (UNIT[N(to)] && !i.unit) { i.unit = UNIT[N(to)]; i.qty = ''; } }
   }
+  return items.filter(i => !DROP690.some(n => N(n) === N(i.name)));
 }
 const hintOf = n => (HINTS.find(h => N(h[0]) === N(n)) || [, ''])[1];
 const fresh = () => ({ v: 2, to: '', tel: '', tags: TAGS.slice(), log: [], sent: false, items: GRPS.flatMap(([g]) => ALL.filter(n => grpOf[N(n)] === g).map(n => item(g, n, hintOf(n)))), layout: LAYOUT, rn: 1 });
@@ -206,7 +209,7 @@ function fromV1(raw) {
     if (str(i.id)) a.id = str(i.id).slice(0, 40);
     a.old = old; s.items.push(a);
   }
-  renameOld(s.items);  // 今の版の保存と同じ名前の写し替え
+  s.items = fix690(s.items);  // 今の版の保存と同じ名前の写し替え・外す品物
   // 前の版でまだ足していなかった初めの品物と、今回の7品を足す（同じ名前があれば足さない。前の版で消した品物は戻さない）
   const add = [...(v1added ? [] : V1_ADD), ...(v1desk ? [] : V1_DESK), ...NEW690];
   for (const n of add) if (!s.items.some(i => N(i.name) === N(n))) s.items.push(item(grpOf[N(n)], n, hintOf(n)));
@@ -259,7 +262,7 @@ function load(boot) {
     return;
   }
   const mig = S.rn !== 1;
-  if (mig) { renameOld(S.items); S.rn = 1; }  // 古い名前の写し替え（1回だけ）。送った控えの文は書き換えない
+  if (mig) { S.items = fix690(S.items); S.rn = 1; }  // 古い名前の写し替え・外す品物（1回だけ）。送った控えの文は書き換えない
   if (boot && S.sent) { clearPicks(); S.sent = false; save(); }
   else if (raw === null || mig) save();
 }
