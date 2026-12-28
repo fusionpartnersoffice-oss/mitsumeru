@@ -316,12 +316,12 @@ function makeRow(i) {
   const side = [];
   if (i.req) side.push(el('button', { type: 'button', className: 'got', 'aria-label': i.name + 'が届いた', onclick: () => {
     const req = i.req, again = i.again;
-    i.req = null; i.again = null; save(); redraw(i); guardRow(i);
+    i.req = null; i.again = null; save(); redraw(i); guardEl('row-' + i.id);
     showUndo(i, '「' + i.name + '」を届いたにしました', () => { i.req = req; i.again = again; save(); });
   } }, '届いた'));
   if (isOn(i)) side.push(el('button', { type: 'button', className: 'cancel', 'aria-label': i.name + 'の選択を取り消す', onclick: () => {
     const was = { tag: i.tag, hot: i.hot, memo: i.memo, again: i.again, fresh: i.fresh }, sent = S.sent, wasOpen = openId === i.id;
-    i.tag = null; i.hot = false; i.memo = ''; i.again = null; i.fresh = false; if (wasOpen) openId = null; pickChanged(); redraw(i); guardRow(i);
+    i.tag = null; i.hot = false; i.memo = ''; i.again = null; i.fresh = false; if (wasOpen) openId = null; pickChanged(); redraw(i); guardEl('row-' + i.id);
     showUndo(i, '「' + i.name + '」の選択を取り消しました', () => { Object.assign(i, was); S.sent = sent; if (wasOpen) openId = i.id; save(); });
   } }, '取り消す'));
   root.append(side.length ? el('div', { className: 'top2' }, head, ...side) : head);
@@ -415,7 +415,10 @@ function drawTags() {
   box.replaceChildren(el('p', { className: 'note' }, 'おむつ類と日用品には、いつも「' + ONE + '」が先頭に出ます。'),
     el('div', { className: 'taglist' }, ...S.tags.map(t => el('div', {}, el('span', {}, t), el('button', { type: 'button', className: 'del', onclick: () => {
       if (S.tags.length <= 1) { alert('札は1つ以上残してください'); return; }
+      const before = S.tags.slice();
       S.tags = S.tags.filter(x => x !== t); save(); build(); $('tagedit').open = true;
+      guardEl('tagbox');
+      showUndo(null, '札「' + t + '」を消しました', () => { S.tags = before; save(); });  // 札を消しても、下の帯の［戻す］で元の並びに戻る
     } }, '消す')))),
     el('div', { className: 'sub' }, inp, el('button', { type: 'button', onclick: add }, '足す')), err,
     el('button', { type: 'button', className: 'note', onclick: () => { if (!confirm('札を初めの5つに戻しますか？')) return; S.tags = TAGS.slice(); save(); build(); $('tagedit').open = true; } }, '初めの5つに戻す'));
@@ -444,16 +447,16 @@ let undo = null;
 function showUndo(i, text, back) { undo = { i, back }; $('undotext').textContent = text; $('undo').hidden = false; fitBar(); }
 function hideUndo() { if (!undo) return; undo = null; $('undo').hidden = true; fitBar(); }
 $('undobtn').onclick = () => {
-  const u = undo; hideUndo(); if (!u || !S.items.includes(u.i)) return;
-  u.back(); redraw(u.i);
+  const u = undo; hideUndo(); if (!u || (u.i && !S.items.includes(u.i))) return;
+  u.back(); if (u.i) redraw(u.i); else { build(); $('tagedit').open = true; }  // 品物の無い戻す（札）は全部を描き直す
 };
-// 2回押しの止め：「届いた」「取り消す」を押すとボタンが消えて、同じ所に別の物（届いた・行の見出し）が来る。
-// 押した後0.8秒は、その行の中を押しても何もしない（帯の［戻す］も消さない）。下の帯を消すより先に見る
+// 2回押しの止め：「届いた」「取り消す」・札の「消す」を押すとボタンが消えて、同じ所に別の物（届いた・行の見出し・次の札の消す）が来る。
+// 押した後0.8秒は、その行（札の欄）の中を押しても何もしない（帯の［戻す］も消さない）。下の帯を消すより先に見る
 let tapGuard = null;
-function guardRow(i) { tapGuard = { id: i.id, until: Date.now() + 800 }; }
+function guardEl(id) { tapGuard = { id, until: Date.now() + 800 }; }
 document.addEventListener('click', e => {
   if (!tapGuard || Date.now() > tapGuard.until) return;
-  const r = $('row-' + tapGuard.id);
+  const r = $(tapGuard.id);
   if (r && r.contains(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 // 次の操作（押す・打つ）で消す。届いたのボタンは、この後で新しい知らせを出す
