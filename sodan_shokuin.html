@@ -75,7 +75,8 @@
     </div>
     <div class="field">
       <label for="f-email">メールアドレス<span class="req">必須</span></label>
-      <input type="email" id="f-email" autocomplete="off" placeholder="例：you@example.com">
+      <input type="email" id="f-email" autocomplete="off" placeholder="例：you@example.com" aria-describedby="email-err">
+      <div class="err" id="email-err" hidden>メールの形を確かめてください</div>
     </div>
     <div class="field">
       <label for="f-message">今、困っている事を教えてください<span class="req">必須</span></label>
@@ -107,6 +108,15 @@ function sync() { $('submitBtn').disabled = sending || !ready(); }
   sync();
   $('err').hidden = true;
 }));
+// メールの形が違う時だけ、欄を離れた時に知らせる。合った時・空にした時に消す
+$('f-email').addEventListener('blur', () => {
+  const v = $('f-email').value.trim();
+  if (v && !EMAIL_RE.test(v)) $('email-err').hidden = false;
+});
+$('f-email').addEventListener('input', () => {
+  const v = $('f-email').value.trim();
+  if (!v || EMAIL_RE.test(v)) $('email-err').hidden = true;
+});
 $('submitBtn').addEventListener('click', async () => {
   if (sending || !ready()) return;
   const btn = $('submitBtn');
