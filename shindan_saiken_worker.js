@@ -34,7 +34,7 @@ function jsonRes(data, status = 200) {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS });
     }
@@ -47,7 +47,7 @@ export default {
       return handleListLeads(request, env);
     }
     if (url.pathname === '/consult' && request.method === 'POST') {
-      return handleCreateConsult(request, env);
+      return handleCreateConsult(request, env, ctx);
     }
     if (url.pathname === '/consults' && request.method === 'GET') {
       return handleListConsults(request, env);
@@ -106,7 +106,7 @@ async function handleListLeads(request, env) {
 }
 
 // ===== POST /consult（無料相談フォーム：sodan_form.html） =====
-async function handleCreateConsult(request, env) {
+async function handleCreateConsult(request, env, ctx) {
   let body;
   try { body = await request.json(); }
   catch { return jsonRes({ error: 'invalid JSON' }, 400); }
@@ -124,6 +124,20 @@ async function handleCreateConsult(request, env) {
   const record = { name, email, message, createdAt: new Date(now).toISOString() };
 
   await env.SHINDAN_KV.put(key, JSON.stringify(record));
+
+  // board#708：保存の後で、柴山さんの Gmail へ知らせる（Apps Script）。送るのは合言葉とページの印だけ。
+  // 名前・メール・相談の中身は送らない。失敗しても申し込みは受け付ける。NOTIFY_URL/NOTIFY_SECRET が無い間は送らない。
+  if (env.NOTIFY_URL && env.NOTIFY_SECRET) {
+    const page = message.startsWith('【職員の声を一緒に読む】') ? 'annai' : 'muryo';
+    ctx.waitUntil(
+      fetch(env.NOTIFY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret: env.NOTIFY_SECRET, page }),
+        signal: AbortSignal.timeout(10000),
+      }).catch(() => {})
+    );
+  }
 
   return jsonRes({ ok: true });
 }
