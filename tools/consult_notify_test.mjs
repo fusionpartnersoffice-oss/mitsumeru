@@ -44,8 +44,9 @@ async function apply(message, e = env) {
 
 let fail = 0;
 const check = (ok, label) => { console.log((ok ? 'OK  ' : 'NG  ') + label); if (!ok) fail++; };
-const PAGE_ONLY = b => { try { const o = JSON.parse(b); return Object.keys(o).join() === 'page'; } catch { return false; } };
-const NO_PII = b => !/テスト太郎|test@example\.com|お困り/.test(b);
+const FOUR_KEYS = b => { try { return Object.keys(JSON.parse(b)).sort().join() === 'email,message,name,page'; } catch { return false; } };
+// 送った本文の name/email/message が、KV に入った最新の1件と同じか
+const SAME_AS_KV = b => { const o = JSON.parse(b); const last = [...kv.values()].at(-1); const r = JSON.parse(last); return o.name === r.name && o.email === r.email && o.message === r.message; };
 
 // 1. 無料相談 → page=muryo
 mode = 'ok'; got.length = 0;
@@ -53,14 +54,14 @@ let r = await apply('お困りごとです');
 await Promise.allSettled(r.waits);
 check(r.status === 200 && r.text.includes('"ok":true'), '無料相談：受け付けました（200）');
 check(got.length === 1 && JSON.parse(got[0]).page === 'muryo', '無料相談：偽の窓口に1回・page=muryo');
-check(PAGE_ONLY(got[0]) && NO_PII(got[0]), '無料相談：送ったのは page だけ（名前・メール・中身なし）');
+check(FOUR_KEYS(got[0]) && SAME_AS_KV(got[0]), '無料相談：本文の鍵は page,name,email,message の4つだけ・値はKVの物と同じ');
 
 // 2. 案内ページ → page=annai
 got.length = 0;
 r = await apply('【職員の声を一緒に読む】お困りごとです');
 await Promise.allSettled(r.waits);
 check(got.length === 1 && JSON.parse(got[0]).page === 'annai', '案内ページ：偽の窓口に1回・page=annai');
-check(PAGE_ONLY(got[0]) && NO_PII(got[0]), '案内ページ：送ったのは page だけ');
+check(FOUR_KEYS(got[0]) && SAME_AS_KV(got[0]), '案内ページ：本文の鍵は4つだけ・値はKVの物と同じ');
 
 // 3. 失敗しても受け付ける：500 / 20秒待たせる / 窓口が止まっている
 for (const m of ['500', 'slow', 'down']) {

@@ -6,7 +6,7 @@
  *
  * 【必要なSecrets】
  *   ADMIN_KEY … リード一覧取得（/leads・/consults）を保護する共有シークレット
- *   NOTIFY_URL …（任意・board#708）相談の申し込みを柴山さんの Gmail へ知らせる Apps Script のウェブアプリのURL。無い間は知らせない
+ *   NOTIFY_URL …（任意・board#708）相談の申し込み（ページ・名前・メール・中身）を柴山さんの Gmail へ知らせる Apps Script のウェブアプリのURL。無い間は知らせない
  *
  * 【KV namespace binding】
  *   バインディング変数名: SHINDAN_KV
@@ -126,15 +126,16 @@ async function handleCreateConsult(request, env, ctx) {
 
   await env.SHINDAN_KV.put(key, JSON.stringify(record));
 
-  // board#708：保存の後で、柴山さんの Gmail へ知らせる（Apps Script）。送るのはページの印だけ（合言葉は無し・ウェブアプリのURLが合言葉の代わり）。
-  // 名前・メール・相談の中身は送らない。失敗しても申し込みは受け付ける。NOTIFY_URL が無い間は送らない。
+  // board#708：保存の後で、柴山さんの Gmail へ知らせる（Apps Script・ウェブアプリのURLが合言葉の代わり）。
+  // 12/30 11:19 柴山さんの決め：中身（KVに入れたのと同じ切った後の値）も送る。行き先は柴山さんの Apps Script だけ。
+  // console・ログに中身を出さない。失敗しても申し込みは受け付ける。NOTIFY_URL が無い間は送らない。
   if (env.NOTIFY_URL) {
     const page = message.startsWith('【職員の声を一緒に読む】') ? 'annai' : 'muryo';
     ctx.waitUntil(
       fetch(env.NOTIFY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ page }),
+        body: JSON.stringify({ page, name, email, message }),
         signal: AbortSignal.timeout(10000),
       }).catch(() => {})
     );
