@@ -6,6 +6,7 @@
  *
  * 【必要なSecrets】
  *   ADMIN_KEY … リード一覧取得（/leads・/consults）を保護する共有シークレット
+ *   NOTIFY_URL …（任意・board#708）相談の申し込みを柴山さんの Gmail へ知らせる Apps Script のウェブアプリのURL。無い間は知らせない
  *
  * 【KV namespace binding】
  *   バインディング変数名: SHINDAN_KV
