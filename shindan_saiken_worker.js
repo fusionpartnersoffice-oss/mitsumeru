@@ -125,15 +125,15 @@ async function handleCreateConsult(request, env, ctx) {
 
   await env.SHINDAN_KV.put(key, JSON.stringify(record));
 
-  // board#708：保存の後で、柴山さんの Gmail へ知らせる（Apps Script）。送るのは合言葉とページの印だけ。
-  // 名前・メール・相談の中身は送らない。失敗しても申し込みは受け付ける。NOTIFY_URL/NOTIFY_SECRET が無い間は送らない。
-  if (env.NOTIFY_URL && env.NOTIFY_SECRET) {
+  // board#708：保存の後で、柴山さんの Gmail へ知らせる（Apps Script）。送るのはページの印だけ（合言葉は無し・ウェブアプリのURLが合言葉の代わり）。
+  // 名前・メール・相談の中身は送らない。失敗しても申し込みは受け付ける。NOTIFY_URL が無い間は送らない。
+  if (env.NOTIFY_URL) {
     const page = message.startsWith('【職員の声を一緒に読む】') ? 'annai' : 'muryo';
     ctx.waitUntil(
       fetch(env.NOTIFY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ secret: env.NOTIFY_SECRET, page }),
+        body: JSON.stringify({ page }),
         signal: AbortSignal.timeout(10000),
       }).catch(() => {})
     );
