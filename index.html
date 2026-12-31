@@ -28,6 +28,7 @@
 
     /* grid cell */
     .cell {
+      background: none; font-family: inherit;   /* board#616：マスを button にしたため、今までの見た目（透明・同じ字）に合わせる */
       border: 1.5px solid #334155;
       border-radius: 8px;
       cursor: pointer;
@@ -45,6 +46,8 @@
       font-weight: 700;
     }
     .cell:hover:not(.selected) { border-color: #64748b; color: #cbd5e1; }
+    /* board#616：スマホの下のナビ（fusionos-shell.js）に「← 戻る」が隠れないよう、下に余白を足す */
+    @media (max-width: 820px) { #root { padding-bottom: calc(16px + env(safe-area-inset-bottom)); } }
 
     /* action button */
     .action-btn {
@@ -324,13 +327,16 @@ function Screen2({ emotions, cause, onToggleEmotion, onCause, onNext, onBack }) 
                 const key = `${ei}-${ii}`;
                 const sel = emotions.includes(key);
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={key}
                     className={`cell ${sel ? 'selected' : ''}`}
                     onClick={() => onToggleEmotion(key)}
+                    aria-label={`${em}・${INTENSITIES[ii]}`}
+                    aria-pressed={sel}
                   >
                     {sel ? '✓' : ''}
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -408,6 +414,7 @@ function Screen3({ action, timeMin, onAction, onTime, onDone, onBack }) {
           </div>
           <input
             type="range" min={0} max={3} step={1} value={tIdx}
+            aria-label="見直すまでの時間" aria-valuetext={`${timeMin}分`}
             onChange={e => onTime(TIME_OPTIONS[+e.target.value])}
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
@@ -474,7 +481,7 @@ function Screen4Timer({ session, onTimerEnd }) {
       </div>
 
       <div style={{ fontSize: 12, color: '#334155', textAlign: 'center', lineHeight: 1.8 }}>
-        時間になったら自動で画面が戻ります<br />
+        時間が来たら、自動で「記録を確認する」へ進みます<br />
         <span style={{ color: '#1e2433' }}>タップしても戻れます</span>
       </div>
 
@@ -550,6 +557,9 @@ function App() {
   const [timeMin, setTimeMin] = useState(5);
   const [saved, setSaved] = useState(false);
   const [currentSession, setCurrentSession] = useState(null);
+
+  // board#616：画面が切り替わる時に、いちばん上へ戻す（前の画面で下へずらしたまま開くと、上のバーが隠れるため）
+  useEffect(() => { window.scrollTo(0, 0); }, [screen]);
 
   function toggleEmotion(key) {
     setEmotions(prev =>
