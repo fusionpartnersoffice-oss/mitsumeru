@@ -1298,7 +1298,7 @@ ${visibleText}
   let raw = '';
   try {
     await callWorkerStream(system, userContent, chunk => { raw += chunk; });
-    if (currentData?.id !== pid) { status.textContent = '別の利用者を開いたため、下書きを入れませんでした'; return; }
+    if (currentData?.id !== pid) return;   // board#709（設計 01-01）：今開いている人の画面には何も書かない
     const json = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || '{}');
     if (json.background) document.getElementById('ice-background').value = json.background;
     if (json.action)     document.getElementById('ice-action').value = json.action;
@@ -1307,6 +1307,7 @@ ${visibleText}
     try { saveIceberg(); } finally { autoSaving = false; }
     status.textContent = '✓ 下書き生成完了。内容を確認・修正してから保存してください。';
   } catch(e) {
+    if (currentData?.id !== pid) return;
     status.textContent = 'エラー: ' + e.message;
   } finally {
     btn.disabled = false;
