@@ -495,6 +495,7 @@ async function generateGoals() {
     alert('先にhibiki_v2.htmlでICFまたは氷山モデルを入力してください。');
     return;
   }
+  const pid = currentPersonId;   // board#709：答えを待つ間に別の利用者を開いた時に、その人の画面へ入れないため
   const btn = document.getElementById('goalAiBtn');
   const status = document.getElementById('goalStatus');
   btn.disabled = true;
@@ -517,6 +518,7 @@ ${redText ? 'ICFリスク項目：\n' + redText : ''}
   let raw = '';
   try {
     await callWorkerStream(system, userContent, chunk => { raw += chunk; });
+    if (currentPersonId !== pid) { status.textContent = '別の利用者を開いたため、入れませんでした'; return; }
     const json = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || '{}');
     renderGoalCandidates(json.candidates || []);
     document.getElementById('goalForm').style.display = '';
@@ -621,6 +623,7 @@ async function generatePlan() {
     alert('「課題・目標」タブで優先課題・目標を先に入力してください。');
     return;
   }
+  const pid = currentPersonId;   // board#709：答えを待つ間に別の利用者を開いた時に、その人の画面へ入れないため
   const btn = document.getElementById('planAiBtn');
   const status = document.getElementById('planStatus');
   btn.disabled = true;
@@ -641,6 +644,7 @@ ${ice.background ? '背景：' + ice.background : ''}
   let raw = '';
   try {
     await callWorkerStream(system, userContent, chunk => { raw += chunk; });
+    if (currentPersonId !== pid) { status.textContent = '別の利用者を開いたため、入れませんでした'; return; }
     const json = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || '{}');
     if (json.actions?.length) renderPlanActions(json.actions);
     status.textContent = '✓ 下書き生成完了。内容を確認・修正してから保存してください。';

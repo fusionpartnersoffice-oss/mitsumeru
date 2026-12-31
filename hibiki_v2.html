@@ -1735,6 +1735,7 @@ async function goZawatsukiStep2() {
   const input = document.getElementById('zwInput1').value.trim();
   if (!input) { alert('場面を入力してください'); return; }
 
+  const pid = currentData?.id;   // board#709：答えを待つ間に別の利用者を開いた時に、その人の画面へ入れないため
   document.getElementById('zwBtn1').disabled = true;
   document.getElementById('zwThinking1').style.display = 'flex';
 
@@ -1754,14 +1755,17 @@ async function goZawatsukiStep2() {
       '以下の場面について、違和感のWhat化・仮説・1手のレバレッジを分析してください。\n\n【場面】\n' + input,
       (chunk) => {
         result += chunk;
+        if (currentData?.id !== pid) return;
         document.getElementById('zwAiBox2').textContent = result;
         document.getElementById('zwAiBox2').innerHTML += '<span class="cursor"></span>';
       }
     );
+    if (currentData?.id !== pid) { document.getElementById('zwAiBox2').textContent = '別の利用者を開いたため、入れませんでした'; return; }
     document.getElementById('zwAiBox2').textContent = result;
     document.getElementById('zwSaveBtn').disabled = false;
     document.getElementById('zwSaveBtn').onclick = () => saveZawatsukiResult(input, result);
   } catch (e) {
+    if (currentData?.id !== pid) return;
     document.getElementById('zwAiBox2').textContent = '⚠️ エラー：' + e.message;
   }
   document.getElementById('zwThinking1').style.display = 'none';

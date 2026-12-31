@@ -429,6 +429,7 @@ function markProcedureRead(cellKey) {
 async function generateProcedure(cellKey) {
   const target = getRedCellsWithKeys().find(r => r.cellKey === cellKey);
   if (!target) { alert('対象のICF項目が見つかりません（画面を再読み込みしてください）'); return; }
+  const pid = currentPersonId;   // board#709：答えを待つ間に別の利用者を開いた時に、その人の画面へ入れないため
   const btn = document.getElementById('procBtn-' + cellKey);
   if (btn) { btn.disabled = true; btn.textContent = '生成中…'; }
 
@@ -452,6 +453,7 @@ keywordsは3〜5組にしてください。`;
   let raw = '';
   try {
     await callWorkerStream(system, userContent, chunk => { raw += chunk; });
+    if (currentPersonId !== pid) { alert('別の利用者を開いたため、入れませんでした'); return; }
     const json = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || '{}');
     if (!json.summary || !json.keywords) throw new Error('生成結果の形式が不正です');
     saveProcedure(target, json);
