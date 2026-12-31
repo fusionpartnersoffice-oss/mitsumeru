@@ -2886,7 +2886,7 @@ function switchDataTab(tab){
 // ════════════════════════════════════════════════════
 
 function openModal(id){ document.getElementById(id).classList.add('open'); }
-function closeModal(id){ document.getElementById(id).classList.remove('open'); if(id==='modal-staff-detail') dropKarteParam(); }   // board#689：個人カルテを閉じたら ?karte= を外す
+function closeModal(id){ document.getElementById(id).classList.remove('open'); if(id==='modal-staff-detail'){ dropKarteParam(); setKartePrintShown(true); } }   // board#689：個人カルテを閉じたら ?karte= を外し、隠した印刷ボタンを戻す
 
 // ════════════════════════════════════════════════════
 //  サンプルデータ
@@ -3313,9 +3313,8 @@ function openStaffDetail(staffId){
 function openKarteFromURL(){
   const id=new URLSearchParams(location.search).get('karte');
   if(id===null) return;
-  const printBtn=document.querySelector('#modal-staff-detail button[onclick="printStaffCard()"]');
-  if(getStaffById(id)){ if(printBtn) printBtn.style.display=''; openStaffDetail(id); return; }
-  if(printBtn) printBtn.style.display='none';   // 見つからない時は「この1枚を印刷」を出さない
+  if(getStaffById(id)){ openStaffDetail(id); return; }
+  setKartePrintShown(false);   // 見つからない時だけ「この1枚を印刷」を出さない（閉じた時に closeModal で戻す）
   document.getElementById('staff-detail-body').innerHTML=`
     <div style="padding:16px 4px;">
       <div style="font-weight:700;margin-bottom:8px;">職員が見つかりません</div>
@@ -3325,6 +3324,10 @@ function openKarteFromURL(){
   openModal('modal-staff-detail');
 }
 // 個人カルテを閉じた時に、URL の ?karte= だけを外す（ほかの引数・#は残す）。閉じた後に開き直してもカルテが開かないように
+function setKartePrintShown(on){
+  const b=document.querySelector('#modal-staff-detail button[onclick="printStaffCard()"]');
+  if(b) b.style.display=on?'':'none';
+}
 function dropKarteParam(){
   const u=new URL(location.href);
   if(!u.searchParams.has('karte')) return;
