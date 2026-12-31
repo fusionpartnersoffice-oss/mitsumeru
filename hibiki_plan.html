@@ -344,6 +344,10 @@ function openPerson(id) {
   if (!v2) { alert('利用者データが見つかりません'); renderPersonList(); return; }
   currentPersonId = id;
   currentPlanData = loadPlanData(id);
+  // board#709（設計 01-01）：前の人の課題候補と知らせを消す（残ると、前の人の候補を押してこの人の課題へ保存できてしまう）
+  document.getElementById('goalCandidates').innerHTML = '';
+  document.getElementById('goalStatus').textContent = '';
+  document.getElementById('planStatus').textContent = '';
   document.getElementById('personBadge').textContent = v2.meta.alias;
   showPhase('phaseEdit');
   showTab('goal');

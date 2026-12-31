@@ -1760,7 +1760,7 @@ async function goZawatsukiStep2() {
         document.getElementById('zwAiBox2').innerHTML += '<span class="cursor"></span>';
       }
     );
-    if (currentData?.id !== pid) { document.getElementById('zwAiBox2').textContent = '別の利用者を開いたため、入れませんでした'; return; }
+    if (currentData?.id !== pid) return;   // board#709（設計 01-01）：今開いている人の画面には何も書かない
     document.getElementById('zwAiBox2').textContent = result;
     document.getElementById('zwSaveBtn').disabled = false;
     document.getElementById('zwSaveBtn').onclick = () => saveZawatsukiResult(input, result);
