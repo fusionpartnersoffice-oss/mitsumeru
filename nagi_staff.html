@@ -435,6 +435,8 @@ function openStaffDetail(staffId){
         <div class="${lsrpL.cls}">${lsrpL.display}</div>
       </div>
     </div>
+    <!-- board#689：面談などの記録・印刷は、凪（nagi_system.html）の個人カルテにある。そこへの道 -->
+    <div style="margin-top:14px;"><a href="./nagi_system.html?karte=${encodeURIComponent(s.id)}" class="btn btn-secondary btn-sm" style="text-decoration:none;">📝 個人カルテ（記録・印刷）を開く</a></div>
   `;
 }
 
