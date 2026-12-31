@@ -285,6 +285,11 @@ select option{background:var(--card);}
           <button class="hdr-btn green" onclick="createPerson()">＋ 新しい利用者を追加</button>
         </div>
       </div>
+      <div id="newPersonBox" style="display:none;gap:8px;align-items:center;margin-bottom:20px;">
+        <input type="text" id="newAlias" placeholder="氏名（仮名・イニシャル）" onkeydown="if(event.key==='Enter'&&!event.isComposing)addNewPerson()">
+        <button class="hdr-btn green" style="white-space:nowrap" onclick="addNewPerson()">追加</button>
+        <button class="hdr-btn" style="white-space:nowrap" onclick="closeNewPerson()">やめる</button>
+      </div>
       <div class="person-grid" id="personGrid"></div>
     </div>
   </div>
@@ -610,7 +615,7 @@ select option{background:var(--card);}
   <!-- 出力・印刷 -->
   <div class="tab-panel" id="tab-output">
     <div class="module-title">📄 出力・印刷</div>
-    <div class="module-desc">入力済みのモジュールをアセスメントシート形式でまとめます。ICF・課題・支援計画は今後追加予定です。</div>
+    <div class="module-desc">入力済みのモジュール（基本情報〜氷山、ほかの画面の課題・目標・支援計画・支援手順書）を1枚にまとめます。</div>
     <div class="output-actions">
       <button class="save-btn" onclick="renderOutput()">プレビューを更新</button>
       <button class="hdr-btn green" onclick="downloadPdf()">📥 PDFダウンロード</button>
@@ -708,9 +713,18 @@ function renderPersonList() {
   `).join('');
 }
 
+// board#614：prompt() の窓をやめ、画面の中の欄に名前を打って「追加」
 function createPerson() {
-  const alias = prompt('氏名（仮名・イニシャル）を入力してください', '');
-  if (alias === null) return;
+  document.getElementById('newPersonBox').style.display = 'flex';
+  document.getElementById('newAlias').focus();
+}
+function closeNewPerson() {
+  document.getElementById('newAlias').value = '';
+  document.getElementById('newPersonBox').style.display = 'none';
+}
+function addNewPerson() {
+  const alias = document.getElementById('newAlias').value.trim();
+  closeNewPerson();
   const data = newPersonData(alias || '名前未設定');
   currentData = data;
   saveCurrentPerson();
@@ -760,6 +774,18 @@ function showTab(name) {
   document.getElementById('tabBtn-' + name).classList.add('active');
   if (name === 'output') renderOutput();
 }
+
+// board#614：5つのタブは、打った・選んだ・ボタンを押した時に、そのタブの保存を動かす（「保存する」を押し忘れても消えない）
+// パネルごとに1つの受け口。後から足す行（連絡先・自由項目）も拾う。「保存する」ボタンは今まで通り（印も出る）
+let autoSaving = false;
+[['tab-basic', saveBasic], ['tab-emergency', saveEmergency], ['tab-attributes', saveAttributes], ['tab-icf', saveIcf], ['tab-iceberg', saveIceberg]].forEach(([id, save]) => {
+  const run = e => {
+    if (e.type === 'click' && (!e.target.closest('button') || e.target.closest('.save-btn'))) return;
+    autoSaving = true;
+    try { save(); } finally { autoSaving = false; }
+  };
+  ['input', 'change', 'click'].forEach(t => document.getElementById(id).addEventListener(t, run));
+});
 
 // ═══════════════════════════════════════════════
 //  部品1：基本情報
@@ -862,29 +888,29 @@ function buildEmergRow(row, i) {
     </div>
     <div class="attr-section-title">📞 誰が連絡するか</div>
     <div class="form-row">
-      <div class="form-group"><label>担当者名</label><input type="text" class="er-who-name" value="${esc(row.whoName||'')}" placeholder="例：田中"></div>
+      <div class="form-group"><label>担当者名</label><input type="text" class="er-who-name" name="er-who-name" value="${esc(row.whoName||'')}" placeholder="例：田中"></div>
       <div class="form-group" style="flex:0 0 140px">
         <label>職種</label>
-        <select class="er-who-role">
+        <select class="er-who-role" name="er-who-role">
           ${['管理者','サビ管','支援員','夜勤者','その他'].map(v => `<option ${row.whoRole===v?'selected':''}>${v}</option>`).join('')}
         </select>
       </div>
     </div>
     <div class="attr-section-title">👤 誰に連絡するか</div>
     <div class="form-row">
-      <div class="form-group"><label>氏名</label><input type="text" class="er-to-name" value="${esc(toName)}"></div>
+      <div class="form-group"><label>氏名</label><input type="text" class="er-to-name" name="er-to-name" value="${esc(toName)}"></div>
       <div class="form-group" style="flex:0 0 140px">
         <label>続柄</label>
-        <select class="er-to-rel">
+        <select class="er-to-rel" name="er-to-rel">
           ${['配偶者','子','親','兄弟姉妹','主治医','相談支援員','訪問看護師','ケアマネ','その他'].map(v =>
             `<option ${toRelation===v?'selected':''}>${v}</option>`).join('')}
         </select>
       </div>
-      <div class="form-group"><label>電話番号</label><input type="tel" class="er-to-tel" value="${esc(toTel)}"></div>
+      <div class="form-group"><label>電話番号</label><input type="tel" class="er-to-tel" name="er-to-tel" value="${esc(toTel)}"></div>
     </div>
     <div class="form-group">
       <label>いつ連絡するか（OK/NG条件）</label>
-      <textarea class="er-when" placeholder="例：日中は本人不在のため夜間のみ連絡OK">${esc(whenNote)}</textarea>
+      <textarea class="er-when" name="er-when" placeholder="例：日中は本人不在のため夜間のみ連絡OK">${esc(whenNote)}</textarea>
     </div>
   `;
   return div;
@@ -956,8 +982,8 @@ function renderFreeAttrs(list) {
     const row = document.createElement('div');
     row.className = 'free-attr-row';
     row.innerHTML = `
-      <input type="text" class="label-input" placeholder="ラベル" value="${esc(item.label||'')}">
-      <input type="text" class="value-input" placeholder="内容" value="${esc(item.value||'')}">
+      <input type="text" class="label-input" name="free-label" placeholder="ラベル" value="${esc(item.label||'')}">
+      <input type="text" class="value-input" name="free-value" placeholder="内容" value="${esc(item.value||'')}">
       <button class="del-btn" onclick="this.closest('.free-attr-row').remove()">✕</button>
     `;
     container.appendChild(row);
@@ -967,8 +993,8 @@ function addFreeAttr() {
   const row = document.createElement('div');
   row.className = 'free-attr-row';
   row.innerHTML = `
-    <input type="text" class="label-input" placeholder="ラベル">
-    <input type="text" class="value-input" placeholder="内容">
+    <input type="text" class="label-input" name="free-label" placeholder="ラベル">
+    <input type="text" class="value-input" name="free-value" placeholder="内容">
     <button class="del-btn" onclick="this.closest('.free-attr-row').remove()">✕</button>
   `;
   document.getElementById('freeAttrList').appendChild(row);
@@ -1639,6 +1665,7 @@ function fmtDate(iso) {
   return `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
 }
 function flashSave(module) {
+  if (autoSaving) return;   // board#614：打った時の保存では「✓ 保存しました」を出さない
   const el = document.getElementById('save-msg-' + module);
   if (!el) return;
   el.classList.add('show');
