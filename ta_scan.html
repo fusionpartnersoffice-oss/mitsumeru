@@ -957,7 +957,7 @@ function exportRosterJSON() {
 
 // board#682：表計算で開いた時に、受検した人の字が式として動かないようにする（「=」「+」「-」「@」、タブ・改行で始まる字）。
 // 数だけの字（-3・+1.5 など）はそのまま。頭に「'」を付けると、Excel は式にせず字のまま出す（Excel で確かめた）
-function csvSafe(v) { const s = String(v ?? ''); return /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?$/.test(s) ? "'" + s : s; }
+function csvSafe(v) { const s = String(v ?? ''), t = s.normalize('NFKC'); return /^[=+\-@\t\r]/.test(t) && !/^[-+]?\d+(\.\d+)?$/.test(t) ? "'" + s : s; }   // board#682：判定だけ NFKC で見る（全角の＝＋－＠も日本語のExcelは式にするため）
 function exportCSV() {
   const roster = loadRoster();
   if (!roster.length) { alert('データがありません'); return; }
