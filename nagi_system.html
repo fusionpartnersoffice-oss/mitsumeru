@@ -2616,7 +2616,7 @@ function previewUnifiedImport(){
 // 受検の結果（ミツメルスキャン・採用スキャンから入ったエゴグラム・エニアグラム・LSRP）を外し、職員台帳の番号も外す。
 // 退職者アーカイブ（nagi_retired）に移した人も同じ。board#643 から TA・PM も外す。名前・日付は触らない。職員台帳とつながっていない人も触らない。
 // その端末に職員台帳の保存が無い・空の時は外さない（職員台帳を使っていない端末で、全員の結果が外れてしまうため）。開いた時と同期の時に走らせる
-const NAGI_NOROSTER_MSG = 'この端末に職員台帳が無いので、辞めた人の結果を外す確かめをしていません';
+const NAGI_NOROSTER_MSG = 'この端末に職員台帳が無いので、辞めた人の結果は、消した印のある人だけ外しています';
 function goneRosterCheck(){
   let roster=[]; try{ roster=JSON.parse(localStorage.getItem('kanade_roster_staff')||'[]'); }catch{ roster=[]; }
   const linked = getAllStaff().filter(s=>s&&s.rosterId).length + getRetired().filter(s=>s&&s.rosterId).length;
