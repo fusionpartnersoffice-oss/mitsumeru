@@ -1270,6 +1270,7 @@ async function generateIceberg() {
     alert('ICFタブで🔴リスクまたは🔵強みのセルを入力してから実行してください。');
     return;
   }
+  const pid = currentData.id;   // board#614：答えを待つ間に別の利用者を開いた時に、その人の欄へ入れないため
   const btn = document.getElementById('icebergAiBtn');
   const status = document.getElementById('icebergStatus');
   btn.disabled = true;
@@ -1296,6 +1297,7 @@ ${visibleText}
   let raw = '';
   try {
     await callWorkerStream(system, userContent, chunk => { raw += chunk; });
+    if (currentData?.id !== pid) { status.textContent = '別の利用者を開いたため、下書きを入れませんでした'; return; }
     const json = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || '{}');
     if (json.background) document.getElementById('ice-background').value = json.background;
     if (json.action)     document.getElementById('ice-action').value = json.action;
