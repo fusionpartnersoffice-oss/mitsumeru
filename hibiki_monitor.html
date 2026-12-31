@@ -539,6 +539,7 @@ function restoreName(text, personId) {
 async function sendAiSummary() {
   if (!pendingAi) return;
   const job = pendingAi;
+  const mine = () => currentPersonId === job.personId;   // board#709：要約を待つ間に別の利用者を開いたら、その人の画面に書かない
   pendingAi = null;
   document.getElementById('aiConfirm').style.display = 'none';
   const out = document.getElementById('aiResult');
@@ -569,12 +570,15 @@ async function sendAiSummary() {
         try {
           const j = JSON.parse(data);
           const text = j?.delta?.text || j?.choices?.[0]?.delta?.content || '';
+          if (!mine()) break outer;
           if (text) { raw += text; out.textContent = job.mask ? restoreName(raw, job.personId) : raw; }
         } catch {}
       }
     }
+    if (!mine()) return;
     if (!raw) out.textContent = '要約が空でした。もう一度お試しください。';
   } catch (e) {
+    if (!mine()) return;
     out.textContent = '要約できませんでした（' + e.message + '）';
   } finally {
     btn.disabled = false;

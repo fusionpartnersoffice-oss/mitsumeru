@@ -453,11 +453,12 @@ keywordsは3〜5組にしてください。`;
   let raw = '';
   try {
     await callWorkerStream(system, userContent, chunk => { raw += chunk; });
-    if (currentPersonId !== pid) { alert('別の利用者を開いたため、入れませんでした'); return; }
+    if (currentPersonId !== pid) return;   // 今開いている人の画面・保存には何もしない（設計 01-01）
     const json = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || '{}');
     if (!json.summary || !json.keywords) throw new Error('生成結果の形式が不正です');
     saveProcedure(target, json);
   } catch(e) {
+    if (currentPersonId !== pid) return;
     alert('生成に失敗しました：' + e.message);
   } finally {
     if (btn) { btn.disabled = false; }

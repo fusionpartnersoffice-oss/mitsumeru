@@ -753,6 +753,7 @@ function openPerson(id) {
   renderAttributes();
   renderIcf();
   renderIceberg();
+  document.getElementById('icebergStatus').textContent = '';   // board#709：前の人の「下書き生成完了」等の知らせを残さない
 }
 
 function goList() {

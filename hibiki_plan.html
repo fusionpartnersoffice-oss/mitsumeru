@@ -522,12 +522,13 @@ ${redText ? 'ICFリスク項目：\n' + redText : ''}
   let raw = '';
   try {
     await callWorkerStream(system, userContent, chunk => { raw += chunk; });
-    if (currentPersonId !== pid) { status.textContent = '別の利用者を開いたため、入れませんでした'; return; }
+    if (currentPersonId !== pid) return;   // 今開いている人の画面には何も書かない（設計 01-01）
     const json = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || '{}');
     renderGoalCandidates(json.candidates || []);
     document.getElementById('goalForm').style.display = '';
     status.textContent = '✓ 候補生成完了。課題を選んで編集してください。';
   } catch(e) {
+    if (currentPersonId !== pid) return;
     status.textContent = 'エラー: ' + e.message;
   } finally {
     btn.disabled = false;
@@ -648,11 +649,12 @@ ${ice.background ? '背景：' + ice.background : ''}
   let raw = '';
   try {
     await callWorkerStream(system, userContent, chunk => { raw += chunk; });
-    if (currentPersonId !== pid) { status.textContent = '別の利用者を開いたため、入れませんでした'; return; }
+    if (currentPersonId !== pid) return;   // 今開いている人の画面には何も書かない（設計 01-01）
     const json = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || '{}');
     if (json.actions?.length) renderPlanActions(json.actions);
     status.textContent = '✓ 下書き生成完了。内容を確認・修正してから保存してください。';
   } catch(e) {
+    if (currentPersonId !== pid) return;
     status.textContent = 'エラー: ' + e.message;
   } finally {
     btn.disabled = false;

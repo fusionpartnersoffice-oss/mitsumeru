@@ -637,12 +637,14 @@ async function generateAnalysis() {
   document.getElementById('analysisLoading').style.display = 'block';
   document.getElementById('analyzeBtn').disabled = true;
   document.getElementById('analyzeHdrBtn').disabled = true;
+  const pid = currentPersonId;   // board#709：答えを待つ間に別の利用者を開いた時に、その人の画面・保存へ入れないため
 
   const msgs = [{role:'user', content:buildMsg()}];
   let success = false;
   for (let i = 0; i < 3; i++) {
     try {
       const raw = await callClaude(msgs, buildSys(), 4096, null);
+      if (currentPersonId !== pid) break;
       const d = parseData(raw);
       if (d) {
         currentIceberg = d; currentPlan = d;
@@ -651,6 +653,7 @@ async function generateAnalysis() {
         success = true; break;
       }
     } catch(e) {
+      if (currentPersonId !== pid) break;
       if (i === 2) {
         document.getElementById('analysisLoading').innerHTML = `<span style="color:var(--danger)">エラー: ${esc(e.message)}</span>`;
       }
@@ -658,6 +661,7 @@ async function generateAnalysis() {
   }
   document.getElementById('analyzeBtn').disabled = false;
   document.getElementById('analyzeHdrBtn').disabled = false;
+  if (currentPersonId !== pid) return;
   if (!success && document.getElementById('analysisLoading').querySelector('.dots')) {
     document.getElementById('analysisLoading').innerHTML = '<span style="color:var(--danger)">分析に失敗しました。もう一度お試しください。</span>';
   }
@@ -736,11 +740,13 @@ async function showPdcaComparison() {
   document.getElementById('cmpContent').innerHTML = html;
   document.getElementById('pdcaModal').classList.add('active');
 
+  const pid = currentPersonId;   // board#709：答えを待つ間に別の利用者を開いた時に、その人の画面・保存へ入れないため
   if (apiKey && prev.iceberg && currentIceberg) {
     try {
       const raw = await callClaude([{role:'user', content:
         `前回の氷山分析:\n${JSON.stringify(prev.iceberg)}\n\n今回の氷山分析:\n${JSON.stringify(currentIceberg)}\n\n2〜3文で「何がどう変化したか」を簡潔にまとめてください。改善点と残課題の両方に触れてください。`
       }], 'あなたは医療・福祉のアセスメント専門家です。', 400, null);
+      if (currentPersonId !== pid) return;
       document.getElementById('chgTxt').textContent = raw.trim();
       document.getElementById('chgSummary').style.display = 'block';
     } catch { /* サマリー生成失敗は無視 */ }
