@@ -286,7 +286,7 @@ select option{background:var(--card);}
         </div>
       </div>
       <div id="newPersonBox" style="display:none;gap:8px;align-items:center;margin-bottom:20px;">
-        <input type="text" id="newAlias" placeholder="氏名（仮名・イニシャル）" onkeydown="if(event.key==='Enter'&&!event.isComposing)addNewPerson()">
+        <input type="text" id="newAlias" placeholder="氏名（仮名・イニシャル）" onkeydown="if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229)addNewPerson()">
         <button class="hdr-btn green" style="white-space:nowrap" onclick="addNewPerson()">追加</button>
         <button class="hdr-btn" style="white-space:nowrap" onclick="closeNewPerson()">やめる</button>
       </div>
@@ -1299,6 +1299,9 @@ ${visibleText}
     const json = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || '{}');
     if (json.background) document.getElementById('ice-background').value = json.background;
     if (json.action)     document.getElementById('ice-action').value = json.action;
+    // board#614：AIの答えが欄に入ったら、打った時と同じく保存する（「✓ 保存しました」は出さない）。失敗した時（catch）は保存しない
+    autoSaving = true;
+    try { saveIceberg(); } finally { autoSaving = false; }
     status.textContent = '✓ 下書き生成完了。内容を確認・修正してから保存してください。';
   } catch(e) {
     status.textContent = 'エラー: ' + e.message;
