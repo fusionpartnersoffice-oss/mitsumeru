@@ -2886,7 +2886,7 @@ function switchDataTab(tab){
 // ════════════════════════════════════════════════════
 
 function openModal(id){ document.getElementById(id).classList.add('open'); }
-function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); if(id==='modal-staff-detail') dropKarteParam(); }   // board#689：個人カルテを閉じたら ?karte= を外す
 
 // ════════════════════════════════════════════════════
 //  サンプルデータ
@@ -3313,7 +3313,9 @@ function openStaffDetail(staffId){
 function openKarteFromURL(){
   const id=new URLSearchParams(location.search).get('karte');
   if(id===null) return;
-  if(getStaffById(id)){ openStaffDetail(id); return; }
+  const printBtn=document.querySelector('#modal-staff-detail button[onclick="printStaffCard()"]');
+  if(getStaffById(id)){ if(printBtn) printBtn.style.display=''; openStaffDetail(id); return; }
+  if(printBtn) printBtn.style.display='none';   // 見つからない時は「この1枚を印刷」を出さない
   document.getElementById('staff-detail-body').innerHTML=`
     <div style="padding:16px 4px;">
       <div style="font-weight:700;margin-bottom:8px;">職員が見つかりません</div>
@@ -3321,6 +3323,13 @@ function openKarteFromURL(){
       <a href="./nagi_staff.html" class="btn btn-secondary btn-sm" style="text-decoration:none;">← 職員の一覧へ戻る</a>
     </div>`;
   openModal('modal-staff-detail');
+}
+// 個人カルテを閉じた時に、URL の ?karte= だけを外す（ほかの引数・#は残す）。閉じた後に開き直してもカルテが開かないように
+function dropKarteParam(){
+  const u=new URL(location.href);
+  if(!u.searchParams.has('karte')) return;
+  u.searchParams.delete('karte');
+  history.replaceState(history.state,'',u.pathname+u.search+u.hash);
 }
 
 // ════════════════════════════════════════════════════
