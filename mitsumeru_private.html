@@ -1629,6 +1629,7 @@
   <div class="section">
     <div class="section-title">📊 月次サマリー</div>
     <p style="font-size:12px;color:var(--text2);margin-bottom:12px;">選んだ月の全記録をClaudeが読んでサマリーを生成します。</p>
+    <p id="monthly-close-note" style="font-size:12px;color:var(--text2);margin-bottom:12px;"></p>
     <div id="monthly-btns"><button class="btn-secondary" onclick="generateMonthlySummary(0)" style="margin-bottom:8px;">今月をまとめる</button></div>
     <div class="loading-text" id="monthly-loading">月次データを分析中...</div>
     <div class="output-box" id="monthly-summary"></div>
@@ -6038,8 +6039,11 @@ function renderMonthlyButtons() {
   const cur = now.getMonth() + 1, prev = new Date(now.getFullYear(), now.getMonth() - 1, 1).getMonth() + 1;
   const prevFirst = now.getDate() <= 7;
   const btn = (offset, label, strong) => `<button class="${strong ? 'btn-primary' : 'btn-secondary'}" onclick="generateMonthlySummary(${offset})" style="margin-bottom:8px;">${label}</button>`;
-  const p = btn(-1, `${prev}月（先月）をまとめる`, prevFirst), c = btn(0, `${cur}月（今月）をまとめる`, false);
+  // board#710 足し（設計 01/01 21:19）：「今月」「先月」の語は出さず月の名前だけ。先月のボタンは8日以降も出し続ける
+  const p = btn(-1, `${prev}月をまとめる`, prevFirst), c = btn(0, `${cur}月をまとめる`, false);
   wrap.innerHTML = prevFirst ? p + c : c + p;
+  const note = document.getElementById('monthly-close-note');
+  if (note) note.textContent = `月の締めは、末日に押さなくて大丈夫です。翌月に入ってから「${prev}月をまとめる」を押せば、前の月の全部の日でまとめます。`;
 }
 window.addEventListener('DOMContentLoaded', function() { try { renderMonthlyButtons(); } catch (e) { console.warn('[月次ボタン]', e); } });
 
