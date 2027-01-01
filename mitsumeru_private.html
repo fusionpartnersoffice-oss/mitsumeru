@@ -1630,7 +1630,7 @@
     <div class="section-title">📊 月次サマリー</div>
     <p style="font-size:12px;color:var(--text2);margin-bottom:12px;">選んだ月の全記録をClaudeが読んでサマリーを生成します。</p>
     <p id="monthly-close-note" style="font-size:12px;color:var(--text2);margin-bottom:12px;"></p>
-    <div id="monthly-btns"><button class="btn-secondary" onclick="generateMonthlySummary(0)" style="margin-bottom:8px;">今月をまとめる</button></div>
+    <div id="monthly-btns"><button class="btn-secondary" onclick="generateMonthlySummary()" style="margin-bottom:8px;">今月をまとめる</button></div>
     <div class="loading-text" id="monthly-loading">月次データを分析中...</div>
     <div class="output-box" id="monthly-summary"></div>
     <button id="copy-monthly-btn" class="btn-secondary" onclick="copySummaryBox('monthly-summary','copy-monthly-btn')" style="margin-top:8px;display:none;">月次サマリーをコピー</button>
@@ -3720,6 +3720,7 @@ async function checkDateRollover(skipHiddenGuard) {
   if (fresh === _appToday) return;                 // 日付は変わっていない
   const wasOnToday = (targetDate === _appToday);   // 手動で過去日を選んでいなければ true
   _appToday = fresh;
+  try { renderMonthlyButtons(); } catch (e) { console.warn('[月次ボタン]', e); }   // board#710：開いたまま日付（月）が変わっても、月次のボタンの月と並びを今日に合わせる（過去の日を見ている時も）
   if (wasOnToday) {                                // 「今日」を見ていたのに日付が変わった → 自動で切り替える
     await changeTargetDate(fresh);
     const bar = document.getElementById('date-rollover-bar');
@@ -6036,27 +6037,30 @@ function renderMonthlyButtons() {
   const wrap = document.getElementById('monthly-btns');
   if (!wrap) return;
   const now = new Date();
-  const cur = now.getMonth() + 1, prev = new Date(now.getFullYear(), now.getMonth() - 1, 1).getMonth() + 1;
+  const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const cur = now.getMonth() + 1, prev = pm.getMonth() + 1;
   const prevFirst = now.getDate() <= 7;
-  const btn = (offset, label, strong) => `<button class="${strong ? 'btn-primary' : 'btn-secondary'}" onclick="generateMonthlySummary(${offset})" style="margin-bottom:8px;">${label}</button>`;
+  // board#710 差し戻し（QA・設計 01/01 21:36）：ボタンには作る年と月そのものを持たせる。字も同じ値から作るので、押した時に日付が変わっていても字と作る月がずれない
+  const btn = (y, mi, strong) => `<button class="${strong ? 'btn-primary' : 'btn-secondary'}" onclick="generateMonthlySummary(${y},${mi})" style="margin-bottom:8px;">${mi + 1}月をまとめる</button>`;
   // board#710 足し（設計 01/01 21:19）：「今月」「先月」の語は出さず月の名前だけ。先月のボタンは8日以降も出し続ける
-  const p = btn(-1, `${prev}月をまとめる`, prevFirst), c = btn(0, `${cur}月をまとめる`, false);
+  const p = btn(pm.getFullYear(), pm.getMonth(), prevFirst), c = btn(now.getFullYear(), now.getMonth(), false);
   wrap.innerHTML = prevFirst ? p + c : c + p;
   const note = document.getElementById('monthly-close-note');
   if (note) note.textContent = `月の締めは、末日に押さなくて大丈夫です。翌月に入ってから「${prev}月をまとめる」を押せば、前の月の全部の日でまとめます。`;
 }
 window.addEventListener('DOMContentLoaded', function() { try { renderMonthlyButtons(); } catch (e) { console.warn('[月次ボタン]', e); } });
 
-// board#710：offset 0＝今月、-1＝先月。年の変わり目（1月→前の年の12月）は new Date(year, month + offset, 1) で出す。
-async function generateMonthlySummary(offset = 0) {
+// board#710：作る年と月（monthIndex は 0＝1月）を受け取る。省略した時は今日の月。
+async function generateMonthlySummary(selYear, selMonthIndex) {
   const loading = document.getElementById('monthly-loading');
   const box = document.getElementById('monthly-summary');
   loading.style.display = 'block';
   box.classList.remove('visible');
 
   const now = new Date();
-  const base = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+  const base = (selYear == null || selMonthIndex == null) ? new Date(now.getFullYear(), now.getMonth(), 1) : new Date(selYear, selMonthIndex, 1);
   const year = base.getFullYear(), month = base.getMonth();
+  const isPastMonth = (year * 12 + month) < (now.getFullYear() * 12 + now.getMonth());   // 選んだ月が今日の月より前か
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const records = [];
 
@@ -6070,7 +6074,7 @@ async function generateMonthlySummary(offset = 0) {
       const firstDay = `${year}-${String(month+1).padStart(2,'0')}-01`;
       const anchor = new Date(now); anchor.setDate(now.getDate() + 1);
       // board#710：先月の時は「その月の末日の翌日」を基準にする（明日からだと、月の半ばに押した時に先月の頭まで届かない）
-      if (offset !== 0) { anchor.setTime(new Date(year, month + 1, 1).getTime()); }
+      if (isPastMonth) { anchor.setTime(new Date(year, month + 1, 1).getTime()); }
       for (let k = 0; k < 6; k++) {
         const res = await fetch(`${SYNC_URL}/vault-close-history`, {
           method: 'POST',
