@@ -1628,8 +1628,8 @@
 
   <div class="section">
     <div class="section-title">📊 月次サマリー</div>
-    <p style="font-size:12px;color:var(--text2);margin-bottom:12px;">今月の全記録をClaudeが読んでサマリーを生成します。</p>
-    <button class="btn-secondary" onclick="generateMonthlySummary()" style="margin-bottom:8px;">今月をまとめる</button>
+    <p style="font-size:12px;color:var(--text2);margin-bottom:12px;">選んだ月の全記録をClaudeが読んでサマリーを生成します。</p>
+    <div id="monthly-btns"><button class="btn-secondary" onclick="generateMonthlySummary(0)" style="margin-bottom:8px;">今月をまとめる</button></div>
     <div class="loading-text" id="monthly-loading">月次データを分析中...</div>
     <div class="output-box" id="monthly-summary"></div>
     <button id="copy-monthly-btn" class="btn-secondary" onclick="copySummaryBox('monthly-summary','copy-monthly-btn')" style="margin-top:8px;display:none;">月次サマリーをコピー</button>
@@ -3896,6 +3896,7 @@ function switchTab(tab) {
   // ビジュアル改善案2（2026-07-26・設計発注）：タブごとの色分け。class付与のみ、他ロジックは無変更。
   document.body.setAttribute('data-tab', tab);
   if (tab === 'profile') updateEgoBar();
+  if (tab === 'output') renderMonthlyButtons();   // board#710：開いたまま月が変わっても、ボタンの月の数字と並びを今日に合わせる
   // FUS-349②：朝刊はサイドバーの独立項目（screen-asakan）になったため、
   // 'memo'（随時メモ本体）ではなく'asakan'選択時にloadAsakanPanel()を呼ぶ。
   if (tab === 'asakan') loadAsakanPanel();
@@ -6029,14 +6030,29 @@ ${records.join('\n\n')}
   );
 }
 
-async function generateMonthlySummary() {
+// board#710：月次のボタンを「先月」「今月」の2つにする。月の1〜7日は先月を上・目立つ見た目（btn-primary）、8日以降は今月が上。
+function renderMonthlyButtons() {
+  const wrap = document.getElementById('monthly-btns');
+  if (!wrap) return;
+  const now = new Date();
+  const cur = now.getMonth() + 1, prev = new Date(now.getFullYear(), now.getMonth() - 1, 1).getMonth() + 1;
+  const prevFirst = now.getDate() <= 7;
+  const btn = (offset, label, strong) => `<button class="${strong ? 'btn-primary' : 'btn-secondary'}" onclick="generateMonthlySummary(${offset})" style="margin-bottom:8px;">${label}</button>`;
+  const p = btn(-1, `${prev}月（先月）をまとめる`, prevFirst), c = btn(0, `${cur}月（今月）をまとめる`, false);
+  wrap.innerHTML = prevFirst ? p + c : c + p;
+}
+window.addEventListener('DOMContentLoaded', function() { try { renderMonthlyButtons(); } catch (e) { console.warn('[月次ボタン]', e); } });
+
+// board#710：offset 0＝今月、-1＝先月。年の変わり目（1月→前の年の12月）は new Date(year, month + offset, 1) で出す。
+async function generateMonthlySummary(offset = 0) {
   const loading = document.getElementById('monthly-loading');
   const box = document.getElementById('monthly-summary');
   loading.style.display = 'block';
   box.classList.remove('visible');
 
   const now = new Date();
-  const year = now.getFullYear(), month = now.getMonth();
+  const base = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+  const year = base.getFullYear(), month = base.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const records = [];
 
@@ -6049,6 +6065,8 @@ async function generateMonthlySummary() {
     if (token) {
       const firstDay = `${year}-${String(month+1).padStart(2,'0')}-01`;
       const anchor = new Date(now); anchor.setDate(now.getDate() + 1);
+      // board#710：先月の時は「その月の末日の翌日」を基準にする（明日からだと、月の半ばに押した時に先月の頭まで届かない）
+      if (offset !== 0) { anchor.setTime(new Date(year, month + 1, 1).getTime()); }
       for (let k = 0; k < 6; k++) {
         const res = await fetch(`${SYNC_URL}/vault-close-history`, {
           method: 'POST',
@@ -6086,7 +6104,7 @@ async function generateMonthlySummary() {
 
   if (records.length === 0) {
     loading.style.display = 'none';
-    box.textContent = '\u4ECA\u6708\u306E\u8A18\u9332\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F\u3002';
+    box.textContent = `${year}年${month+1}月の記録が見つかりませんでした。`;   // board#710：選んだ月の名前にする
     box.classList.add('visible');
     return;
   }
